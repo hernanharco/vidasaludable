@@ -190,27 +190,15 @@ function installFetchMock() {
       segmentsState = segmentsState.filter((s) => s.id !== id);
       return ok(204, null);
     }
-    if (url === "/api/admin/video-segments/condition-preview" && method === "POST") {
-      // Minimal mirror of the backend contract: symptomId wins, else the free
-      // text must equal a vocabulary name (the matching rules themselves are
-      // covered by backend/test/video-endpoints.test.ts).
-      const body = JSON.parse(String(init?.body ?? "{}"));
-      const VOCAB = [
-        { id: 12, name: "Debilidad en los huesos" },
-        { id: 26, name: "Dolores de cabeza o migrañas" },
-      ];
-      if (body.symptomId != null) {
-        const hit = VOCAB.find((s) => s.id === Number(body.symptomId));
-        return hit
-          ? ok(200, { matched: true, symptomId: hit.id, condition: hit.name })
-          : bad(400, { error: "symptom not found" });
-      }
-      const text = String(body.condition ?? "").trim().toLowerCase();
-      const hit = VOCAB.find((s) => s.name.toLowerCase() === text);
+    if (url === "/api/admin/assessment/symptoms" && method === "GET") {
+      // The segment condition select is fed by this list (the 95-symptom
+      // assessment vocabulary); three rows are enough for the UI contract.
       return ok(200, {
-        matched: hit != null,
-        symptomId: hit?.id ?? null,
-        condition: hit?.name ?? null,
+        symptoms: [
+          { id: 12, nameEs: "Cansancio después de un ejercicio ligero" },
+          { id: 26, nameEs: "Dolores de cabeza o migrañas" },
+          { id: 40, nameEs: "Falta de energía" },
+        ],
       });
     }
     if (url === "/api/admin/video-segments/bulk-delete" && method === "POST") {
@@ -924,7 +912,7 @@ describe("VideosPage admin CRM", () => {
 
   // ─── T3: segment edit PATCH semantics ───────────────────────────────
 
-  it("condition preview: free text outside the vocabulary warns it will be saved as «sin condición»", async () => {
+  it("condition select: options come from the assessment vocabulary, never free text", async () => {
     const user = userEvent.setup();
     render(<VideosPage />);
     const row = (await screen.findByText("Introducción a la vitamina D")).closest(
@@ -933,16 +921,22 @@ describe("VideosPage admin CRM", () => {
     await user.click(within(row).getByRole("button", { name: "Editar" }));
     await screen.findByText(/Editar segmento #7/);
 
-    // symptomId wins over the text, so clear it first: the free text decides.
-    await user.clear(screen.getByLabelText(/^ID síntoma/));
-    const conditionInput = screen.getByLabelText(/^Condición \(texto libre\)/);
-    await user.clear(conditionInput);
-    await user.type(conditionInput, "mujeres de 40 años");
+    // The old free-text + numeric id pair is gone: the condition is a closed
+    // list of the 95 questionnaire symptoms.
+    expect(screen.queryByLabelText(/^Condición \(texto libre\)/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^ID síntoma/)).not.toBeInTheDocument();
 
-    expect(await screen.findByText(/no está en el vocabulario/i)).toBeInTheDocument();
+    const select = screen.getByLabelText(/^Síntoma del segmento/) as HTMLSelectElement;
+    // Loaded from the vocabulary, prefixed with the explicit «sin condición».
+    await waitFor(() => expect(select.options.length).toBe(4));
+    expect(select.options[0]!.textContent).toMatch(/Sin condición/);
+    expect(select.options[1]!.textContent).toBe("#12 — Cansancio después de un ejercicio ligero");
+    expect(select.options[2]!.textContent).toBe("#26 — Dolores de cabeza o migrañas");
+    // Segment 7 already carries symptomId 12 → selected on open.
+    expect(select.value).toBe("12");
   });
 
-  it("condition preview: a matched condition shows the resolved symptom name and id", async () => {
+  it("segment edit PATCH: choosing a symptom in the select sends its id (no condition key) and never touches the clip", async () => {
     const user = userEvent.setup();
     render(<VideosPage />);
     const row = (await screen.findByText("Introducción a la vitamina D")).closest(
@@ -951,34 +945,13 @@ describe("VideosPage admin CRM", () => {
     await user.click(within(row).getByRole("button", { name: "Editar" }));
     await screen.findByText(/Editar segmento #7/);
 
-    await user.clear(screen.getByLabelText(/^ID síntoma/));
-    const conditionInput = screen.getByLabelText(/^Condición \(texto libre\)/);
-    await user.clear(conditionInput);
-    await user.type(conditionInput, "Dolores de cabeza o migrañas");
-
-    const hint = await screen.findByText(/síntoma #26/);
-    expect(hint).toHaveTextContent("Dolores de cabeza o migrañas");
-  });
-
-  it("segment edit PATCH: filled symptom field sends symptomId (no condition key) and never touches the clip", async () => {
-    const user = userEvent.setup();
-    render(<VideosPage />);
-    const row = (await screen.findByText("Introducción a la vitamina D")).closest(
-      "tr",
-    ) as HTMLElement;
-    await user.click(within(row).getByRole("button", { name: "Editar" }));
-    await screen.findByText(/Editar segmento #7/);
-
-    // Segment 7 arrives with condition "Dolor óseo", symptomId 12 and clip
-    // "clipA1". Fill a new symptom id: the patch must carry symptomId (numeric)
-    // with NO condition key. The clip field left the form (the transcript
-    // already carries the excerpt), so the patch omits clipYoutubeId entirely
-    // and the backend keeps the stored clip untouched.
-    // Labels with hint <span>s match on their full label content; query by
-    // prefix regex like the existing /^Inicio \(s\)$/ lookups.
-    const symptomInput = screen.getByLabelText(/^ID síntoma/);
-    await user.clear(symptomInput);
-    await user.type(symptomInput, "15");
+    // Segment 7 arrives with symptomId 12 and clip "clipA1". Picking another
+    // symptom must send symptomId (numeric) with NO condition key, and the clip
+    // field left the form (the transcript already carries the excerpt), so the
+    // patch omits clipYoutubeId and the backend keeps the stored clip.
+    const select = screen.getByLabelText(/^Síntoma del segmento/);
+    await waitFor(() => expect((select as HTMLSelectElement).options.length).toBe(4));
+    await user.selectOptions(select, "40");
     expect(screen.queryByLabelText(/^ID clip en YouTube/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
@@ -989,12 +962,12 @@ describe("VideosPage admin CRM", () => {
     );
     expect(patch).toBeDefined();
     const body = JSON.parse(String(patch![1].body));
-    expect(body).toMatchObject({ symptomId: 15 });
+    expect(body).toMatchObject({ symptomId: 40 });
     expect("condition" in body).toBe(false);
     expect("clipYoutubeId" in body).toBe(false);
   });
 
-  it("segment edit PATCH: empty symptom field sends condition: \"\" (explicit clear) and no symptomId key", async () => {
+  it("segment edit PATCH: «Sin condición» sends condition: \"\" (explicit clear) and no symptomId key", async () => {
     const user = userEvent.setup();
     render(<VideosPage />);
     const row = (await screen.findByText("Introducción a la vitamina D")).closest(
@@ -1003,11 +976,11 @@ describe("VideosPage admin CRM", () => {
     await user.click(within(row).getByRole("button", { name: "Editar" }));
     await screen.findByText(/Editar segmento #7/);
 
-    // Clear both the symptom id and the free-text condition: the patch must
-    // send the explicit clear condition: "" (backend nulls the condition) and
-    // no symptomId key at all.
-    await user.clear(screen.getByLabelText(/^ID síntoma/));
-    await user.clear(screen.getByLabelText(/^Condición \(texto libre\)/));
+    // Back to the empty option: the patch must send the explicit clear
+    // condition: "" (backend nulls it) and no symptomId key at all.
+    const select = screen.getByLabelText(/^Síntoma del segmento/);
+    await waitFor(() => expect((select as HTMLSelectElement).options.length).toBe(4));
+    await user.selectOptions(select, "");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
     const patch = mockFetch.mock.calls.find(
@@ -1020,7 +993,6 @@ describe("VideosPage admin CRM", () => {
     expect(body).toMatchObject({ condition: "" });
     expect("symptomId" in body).toBe(false);
     expect("clipYoutubeId" in body).toBe(false);
-    expect("symptomId" in body).toBe(false);
   });
 
   // ─── Opción B: análisis con transcripción json3 (sin yt-dlp) ─────────

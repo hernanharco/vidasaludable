@@ -455,57 +455,6 @@ describe("video endpoints (T7)", () => {
       expect(data.segment.condition).toBe("Dolor de espalda");
     });
 
-    it("condition preview resolves both fields read-only (no segment written)", async () => {
-      const videoId = await makeVideo("segPrev1");
-      const segmentCount = async () => {
-        const res = await app.request(`/admin/video-segments?video_id=${videoId}`);
-        return ((await res.json()) as { segments: unknown[] }).segments.length;
-      };
-      const before = await segmentCount();
-
-      // Free text hit → the exact row that a real save would store.
-      const matched = await send("POST", "/admin/video-segments/condition-preview", {
-        condition: "dolor de espalda", // unaccented lowercase → exact normalized match
-      });
-      expect(matched.status).toBe(200);
-      expect(await matched.json()).toEqual({
-        matched: true,
-        symptomId: BACK_PAIN,
-        condition: "Dolor de espalda",
-      });
-
-      // symptomId wins over the free text, exactly like create/patch.
-      const byId = await send("POST", "/admin/video-segments/condition-preview", {
-        condition: "dolor de espalda",
-        symptomId: JOINT_PAIN,
-      });
-      expect(await byId.json()).toEqual({
-        matched: true,
-        symptomId: JOINT_PAIN,
-        condition:
-          "Dolor en las articulaciones, enfermedades inflamatorias (por ejemplo artritis) o rigidez",
-      });
-
-      // Demographics are NOT part of the vocabulary → preview must say so.
-      const unmatched = await send("POST", "/admin/video-segments/condition-preview", {
-        condition: "mujeres de 40 años",
-      });
-      expect(unmatched.status).toBe(200);
-      expect(await unmatched.json()).toEqual({
-        matched: false,
-        symptomId: null,
-        condition: null,
-      });
-
-      const unknown = await send("POST", "/admin/video-segments/condition-preview", {
-        symptomId: 99999,
-      });
-      expect(unknown.status).toBe(400);
-      expect(((await unknown.json()) as { error: string }).error).toBe("symptom not found");
-
-      expect(await segmentCount()).toBe(before); // nothing was created
-    });
-
     it("rejects invalid bounds (startS >= endS or negative) with 400", async () => {
       const videoId = await makeVideo("segBnd01");
       const swapped = await send("POST", "/admin/video-segments", {

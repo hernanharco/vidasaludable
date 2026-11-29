@@ -795,25 +795,6 @@ export function createAdminRouter(db: Db, deps: AdminRouterDeps = {}): Hono {
     return c.json({ segments: videoService.listSegments().map(toSegmentWire) });
   });
 
-  /**
-   * Read-only preview of the T7 condition normalization: reports what a save
-   * would store for the current form state (`symptomId` wins over the free
-   * text; unmatched free text stores nulls). The admin UI uses it to warn
-   * "se guardará sin condición" BEFORE saving instead of discovering it after
-   * the fact. Writes nothing — no segment row is touched.
-   */
-  app.post("/video-segments/condition-preview", async (c) => {
-    const body = await c.req.json().catch(() => null);
-    if (!body) return c.json({ error: "invalid body" }, 400);
-    const resolved = resolveConditionPatch(db, body);
-    if (resolved.action === "error") return c.json({ error: resolved.error }, 400);
-    return c.json({
-      matched: resolved.action === "set" && resolved.symptomId != null,
-      symptomId: resolved.action === "set" ? resolved.symptomId : null,
-      condition: resolved.action === "set" ? resolved.condition : null,
-    });
-  });
-
   app.post("/video-segments", async (c) => {
     const body = await c.req.json().catch(() => null);
     if (!body) return c.json({ error: "invalid body" }, 400);

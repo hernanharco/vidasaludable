@@ -214,16 +214,6 @@ export type SegmentPatch = Partial<Omit<SegmentInput, "videoId">> & {
   clipYoutubeId?: string | null; // null clears the clip (falls back to the deep link)
 };
 
-/** Read-only preview of the segment condition normalization (T7): what a save
- * would store for the current form state. `matched=false` means the free text
- * is not part of the assessment vocabulary and the segment would be saved as
- * «sin condición» (it cannot be approved until a symptom is assigned). */
-export interface ConditionPreview {
-  matched: boolean;
-  symptomId: number | null;
-  condition: string | null;
-}
-
 // ─── Tamizaje: imágenes Cloudinary + métricas corporales + citas ──
 // (tamizaje-images T3 — wire shapes mirror backend T1/T2 contracts: the
 // drizzle rows serialize camelCase, the POST bodies are snake_case.)
@@ -552,14 +542,6 @@ export const api = {
     request<{ segment: VideoSegment }>(`/video-segments/${id}`, {
       method: "PATCH",
       body: JSON.stringify(patch),
-    }),
-  /** Condition normalization preview (read-only): tells the form which symptom
-   * the current text resolves to — or that it would be saved «sin condición» —
-   * before saving. `symptomId` wins over `condition`, exactly like the save. */
-  previewVideoSegmentCondition: (input: { condition?: string; symptomId?: number }) =>
-    request<ConditionPreview>("/video-segments/condition-preview", {
-      method: "POST",
-      body: JSON.stringify(input),
     }),
   deleteVideoSegment: (id: number) =>
     request<null>(`/video-segments/${id}`, { method: "DELETE" }),

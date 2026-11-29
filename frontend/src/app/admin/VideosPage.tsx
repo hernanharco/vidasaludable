@@ -8,7 +8,7 @@ import {
   VideoSegment,
   SegmentPatch,
   VideoStatus,
-  ConditionPreview,
+  AssessmentSymptom,
 } from "./api";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import {
@@ -61,7 +61,6 @@ interface SegmentFormState {
   endS: string;
   title: string;
   summary: string;
-  condition: string;
   symptomId: string;
 }
 
@@ -72,7 +71,6 @@ function emptySegmentForm(videoId: number | null): SegmentFormState {
     endS: "",
     title: "",
     summary: "",
-    condition: "",
     symptomId: "",
   };
 }
@@ -116,45 +114,27 @@ export function VideosPage() {
   const [selectedSegmentIds, setSelectedSegmentIds] = useState<number[]>([]);
   const [renderedSegmentIds, setRenderedSegmentIds] = useState<number[]>([]);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
-  // Condition preview (T7): what a save would store right now. The backend is
-  // the only owner of the matching rules (`symptomId` wins, free text is
-  // normalized against the assessment vocabulary), so the form asks it instead
-  // of guessing — an unmatched text would otherwise be saved «sin condición»
-  // silently.
-  const [conditionPreview, setConditionPreview] = useState<ConditionPreview | null>(null);
-
-  const formHasSegment = segmentForm != null;
-  const formCondition = segmentForm?.condition ?? "";
-  const formSymptomId = segmentForm?.symptomId ?? "";
+  // Assessment vocabulary for the segment condition select (T7): the 95
+  // questionnaire symptoms. Loaded once — a segment's condition IS one of them,
+  // so picking from the list removes free-text normalization (and its silent
+  // «sin condición» fallback) from the UI entirely.
+  const [symptoms, setSymptoms] = useState<AssessmentSymptom[]>([]);
 
   useEffect(() => {
-    const condition = formCondition.trim();
-    const symptomId = formSymptomId.trim();
-    if (!formHasSegment || (!condition && !symptomId)) {
-      setConditionPreview(null);
-      return;
-    }
     let cancelled = false;
-    // 200 ms debounce: typing must not hit the API per keystroke.
-    const timer = setTimeout(() => {
-      api
-        .previewVideoSegmentCondition({
-          ...(condition ? { condition } : {}),
-          ...(symptomId ? { symptomId: Number(symptomId) } : {}),
-        })
-        .then((preview) => {
-          if (!cancelled) setConditionPreview(preview);
-        })
-        .catch(() => {
-          // Preview is advisory: a failed lookup must never block saving.
-          if (!cancelled) setConditionPreview(null);
-        });
-    }, 200);
+    api
+      .listAssessmentSymptoms()
+      .then((r) => {
+        if (!cancelled) setSymptoms(r.symptoms);
+      })
+      .catch(() => {
+        // Advisory: without the list the select keeps only «sin condición».
+        if (!cancelled) setSymptoms([]);
+      });
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
-  }, [formHasSegment, formCondition, formSymptomId]);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -442,7 +422,6 @@ export function VideosPage() {
       endS: String(row.endS),
       title: row.title,
       summary: row.summary,
-      condition: row.condition ?? "",
       symptomId: row.symptomId == null ? "" : String(row.symptomId),
     });
     setError(null);
@@ -481,17 +460,16 @@ export function VideosPage() {
           endS,
           title,
           summary: segmentForm.summary,
-          ...(segmentForm.condition.trim() ? { condition: segmentForm.condition.trim() } : {}),
           ...(symptomRaw ? { symptomId: Number(symptomRaw) } : {}),
         });
       } else {
         const patch: SegmentPatch = { title, startS, endS, summary: segmentForm.summary };
         if (symptomRaw) {
-          // El backend da prioridad a symptomId sobre el texto libre
           patch.symptomId = Number(symptomRaw);
         } else {
-          // Texto vacío al editar → se envía "" y el backend limpia la condición (null)
-          patch.condition = segmentForm.condition.trim();
+          // «Sin condición» explícito al editar: "" y el backend limpia la
+          // condición (condition/symptomId a null).
+          patch.condition = "";
         }
         // Clip: el formulario ya no lo edita, así que el patch lo omite y el
         // backend deja intacto el clip existente (el enlace profundo sigue
@@ -767,33 +745,6 @@ export function VideosPage() {
     },
   ];
 
-  // Preview line under «Condición»: the resolved symptom (with its id) or an
-  // explicit warning that the save would drop the condition. Rendered only
-  // when the form already carries a condition or a symptom id, and only after
-  // the backend answered — no guessing while typing.
-  const conditionHint = (() => {
-    if (!segmentForm || conditionPreview == null) return null;
-    const typedCondition = segmentForm.condition.trim();
-    const hasSymptomId = segmentForm.symptomId.trim() !== "";
-    if (conditionPreview.matched && conditionPreview.symptomId != null) {
-      return (
-        <span className="block mt-1 text-xs text-emerald-800">
-          Se guardará como «{conditionPreview.condition}» (síntoma #{conditionPreview.symptomId})
-          {hasSymptomId
-            ? " — el ID de síntoma manda sobre el texto libre."
-            : "."}
-        </span>
-      );
-    }
-    if (!typedCondition) return null;
-    return (
-      <span className="block mt-1 text-xs text-amber-700">
-        «{typedCondition}» no está en el vocabulario de la evaluación: se guardará «sin condición»
-        y el segmento no podrá aprobarse hasta asignarle un síntoma.
-      </span>
-    );
-  })();
-
   return (
     <div>
       <div className="flex items-center justify-between">
@@ -1006,35 +957,26 @@ export function VideosPage() {
                   }
                 />
               </label>
-              <label className="block text-sm">
-                Condición (texto libre)
-                <input
-                  className="mt-1 w-full border border-stone-300 px-3 py-2"
-                  value={segmentForm.condition}
-                  onChange={(e) =>
-                    setSegmentForm((f) => (f ? { ...f, condition: e.target.value } : f))
-                  }
-                  placeholder="Ej. dolores de cabeza o migrañas"
-                />
-                <span className="block mt-1 text-xs text-stone-400">
-                  Se normaliza contra el vocabulario de la evaluación. Vaciar y guardar borra la
-                  condición (queda «sin condición»).
-                </span>
-                {conditionHint}
-              </label>
-              <label className="block text-sm">
-                ID síntoma (opcional)
-                <input
-                  type="number"
-                  className="mt-1 w-full border border-stone-300 px-3 py-2"
+              <label className="block text-sm sm:col-span-2">
+                Síntoma del segmento (opcional)
+                <select
+                  className="mt-1 w-full border border-stone-300 px-3 py-2 bg-white"
                   value={segmentForm.symptomId}
                   onChange={(e) =>
                     setSegmentForm((f) => (f ? { ...f, symptomId: e.target.value } : f))
                   }
-                  placeholder="Ej. 12"
-                />
+                >
+                  <option value="">Sin condición — no se inyecta en el chat</option>
+                  {symptoms.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      #{s.id} — {s.nameEs}
+                    </option>
+                  ))}
+                </select>
                 <span className="block mt-1 text-xs text-stone-400">
-                  Tiene prioridad sobre el texto libre.
+                  Vocabulario del cuestionario de evaluación (no hay texto libre): el segmento se
+                  cita en el chat cuando el usuario reporta ese síntoma. Sin selección queda «sin
+                  condición» y no se puede aprobar.
                 </span>
               </label>
             </div>
