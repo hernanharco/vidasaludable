@@ -221,6 +221,23 @@ CREATE INDEX IF NOT EXISTS video_segments_condition_idx ON video_segments (condi
 -- FK pre-check) had no index and scanned the whole table.
 CREATE INDEX IF NOT EXISTS video_segments_video_id_idx ON video_segments (video_id);
 
+-- segment-multi-symptom (S2): a segment may be conditioned on N assessment
+-- symptoms, all equivalent triggers. This join table is the SINGLE source of
+-- truth for a segment's condition. The legacy condition and symptom_id
+-- columns on video_segments are DEPRECATED (kept to avoid a SQLite table
+-- rebuild) and are no longer written or read by any code path.
+-- source records who assigned the row: 'manual' (admin UI) or 'pipeline'
+-- (analyzer). Manual rows survive a re-analysis (S3) while the pipeline only adds
+-- its own to a segment that has none.
+CREATE TABLE IF NOT EXISTS video_segment_symptoms (
+  segment_id INTEGER NOT NULL REFERENCES video_segments(id) ON DELETE CASCADE,
+  symptom_id INTEGER NOT NULL REFERENCES assessment_symptoms(id),
+  source TEXT NOT NULL,
+  PRIMARY KEY (segment_id, symptom_id)
+);
+CREATE INDEX IF NOT EXISTS video_segment_symptoms_symptom_idx
+  ON video_segment_symptoms (symptom_id);
+
 -- tamizaje-images T1 (S1): optional, never-blocking body-metrics record
 -- (Tanita/RENPHO report measured in person). REAL columns are nullable —
 -- a partial record is valid ("registro parcial es válido"). One row per
@@ -360,6 +377,19 @@ export async function migrate(db: ReturnType<typeof createDatabase>): Promise<vo
     );
   } catch {
     // conversations table without the column (never via the DDL above) — ignore
+  }
+
+  // segment-multi-symptom T1 (S2,S3) — seed the join table from the legacy
+  // single `symptom_id` column so existing segments keep their condition.
+  // INSERT OR IGNORE keeps this idempotent: re-running migrate (every boot)
+  // must never duplicate a (segment, symptom) pair.
+  try {
+    db.$client.exec(
+      `INSERT OR IGNORE INTO video_segment_symptoms (segment_id, symptom_id, source)
+       SELECT id, symptom_id, 'pipeline' FROM video_segments WHERE symptom_id IS NOT NULL`,
+    );
+  } catch {
+    // Pre-join-table database without `symptom_id` — nothing to seed.
   }
 
   // Legacy NOT NULL columns absent from the DDL — drop them AFTER the backfill

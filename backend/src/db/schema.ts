@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, index, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, index, uniqueIndex, primaryKey } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import { assessmentSymptoms } from "./assessmentSchema.js";
 
@@ -326,9 +326,16 @@ export const videos = sqliteTable(
 
 /**
  * Timestamped educational segments extracted from a video, one row per
- * condition excerpt. `condition` is the normalized assessment-symptom text;
- * `symptomId` is the resolved `assessment_symptoms` row (nullable until the
- * admin assigns it). `enabled` gates injection into the chat assistant.
+ * condition excerpt. `enabled` gates injection into the chat assistant.
+ *
+ * Condition (segment-multi-symptom): a segment may be conditioned on N
+ * assessment symptoms, stored in `videoSegmentSymptoms` — that join table is
+ * the single source of truth and replaces `condition`/`symptomId` below.
+ *
+ * DEPRECATED — `condition` and `symptomId` are legacy single-symptom columns.
+ * The DDL keeps them because dropping a column in SQLite means rebuilding the
+ * table; no code path writes or reads them any more (the wire exposes the
+ * derived `condition` string plus `symptomIds`).
  *
  * URL resolution (see assistant.ts): `clipYoutubeId` present → the owner's
  * channel clip; otherwise a deep link into the ORIGINAL video
@@ -341,8 +348,8 @@ export const videoSegments = sqliteTable(
     videoId: integer("video_id")
       .notNull()
       .references(() => videos.id),
-    condition: text("condition"), // normalized assessment-symptom text (nullable until matched)
-    symptomId: integer("symptom_id").references(() => assessmentSymptoms.id),
+    condition: text("condition"), // DEPRECATED — see videoSegmentSymptoms
+    symptomId: integer("symptom_id").references(() => assessmentSymptoms.id), // DEPRECATED
     startS: integer("start_s").notNull(), // seconds into the original video
     endS: integer("end_s").notNull(),
     title: text("title").notNull(),
@@ -373,6 +380,37 @@ export type Video = typeof videos.$inferSelect;
 export type NewVideo = typeof videos.$inferInsert;
 export type VideoSegment = typeof videoSegments.$inferSelect;
 export type NewVideoSegment = typeof videoSegments.$inferInsert;
+
+/**
+ * segment-multi-symptom (S2) — the condition of a video segment: N assessment
+ * symptoms, all equivalent triggers ("se cita cuando la persona reporta
+ * cualquiera de ellos"). Single source of truth for `condition`.
+ *
+ * `source` says who assigned the pair: `manual` (admin UI) rows survive a
+ * re-analysis, `pipeline` (analyzer) rows are only added to a segment that has
+ * no manual symptom (S3). The primary key makes a repeated (segment, symptom)
+ * pair impossible, so a nutrient's weight can never be double-counted by a
+ * duplicate symptom assignment.
+ */
+export const videoSegmentSymptoms = sqliteTable(
+  "video_segment_symptoms",
+  {
+    segmentId: integer("segment_id")
+      .notNull()
+      .references(() => videoSegments.id, { onDelete: "cascade" }),
+    symptomId: integer("symptom_id")
+      .notNull()
+      .references(() => assessmentSymptoms.id),
+    source: text("source").notNull(), // 'manual' | 'pipeline'
+  },
+  (t) => [
+    primaryKey({ columns: [t.segmentId, t.symptomId] }),
+    index("video_segment_symptoms_symptom_idx").on(t.symptomId),
+  ],
+);
+
+export type VideoSegmentSymptom = typeof videoSegmentSymptoms.$inferSelect;
+export type NewVideoSegmentSymptom = typeof videoSegmentSymptoms.$inferInsert;
 
 /**
  * tamizaje-images T1 (S1) — optional, NEVER-blocking body-metrics record
