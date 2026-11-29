@@ -8,6 +8,7 @@ import {
   VideoSegment,
   SegmentPatch,
   VideoStatus,
+  ConditionPreview,
 } from "./api";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import {
@@ -62,7 +63,6 @@ interface SegmentFormState {
   summary: string;
   condition: string;
   symptomId: string;
-  clipYoutubeId: string; // solo en edición
 }
 
 function emptySegmentForm(videoId: number | null): SegmentFormState {
@@ -74,7 +74,6 @@ function emptySegmentForm(videoId: number | null): SegmentFormState {
     summary: "",
     condition: "",
     symptomId: "",
-    clipYoutubeId: "",
   };
 }
 
@@ -117,6 +116,45 @@ export function VideosPage() {
   const [selectedSegmentIds, setSelectedSegmentIds] = useState<number[]>([]);
   const [renderedSegmentIds, setRenderedSegmentIds] = useState<number[]>([]);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  // Condition preview (T7): what a save would store right now. The backend is
+  // the only owner of the matching rules (`symptomId` wins, free text is
+  // normalized against the assessment vocabulary), so the form asks it instead
+  // of guessing — an unmatched text would otherwise be saved «sin condición»
+  // silently.
+  const [conditionPreview, setConditionPreview] = useState<ConditionPreview | null>(null);
+
+  const formHasSegment = segmentForm != null;
+  const formCondition = segmentForm?.condition ?? "";
+  const formSymptomId = segmentForm?.symptomId ?? "";
+
+  useEffect(() => {
+    const condition = formCondition.trim();
+    const symptomId = formSymptomId.trim();
+    if (!formHasSegment || (!condition && !symptomId)) {
+      setConditionPreview(null);
+      return;
+    }
+    let cancelled = false;
+    // 200 ms debounce: typing must not hit the API per keystroke.
+    const timer = setTimeout(() => {
+      api
+        .previewVideoSegmentCondition({
+          ...(condition ? { condition } : {}),
+          ...(symptomId ? { symptomId: Number(symptomId) } : {}),
+        })
+        .then((preview) => {
+          if (!cancelled) setConditionPreview(preview);
+        })
+        .catch(() => {
+          // Preview is advisory: a failed lookup must never block saving.
+          if (!cancelled) setConditionPreview(null);
+        });
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [formHasSegment, formCondition, formSymptomId]);
 
   const load = useCallback(async () => {
     try {
@@ -406,7 +444,6 @@ export function VideosPage() {
       summary: row.summary,
       condition: row.condition ?? "",
       symptomId: row.symptomId == null ? "" : String(row.symptomId),
-      clipYoutubeId: row.clipYoutubeId ?? "",
     });
     setError(null);
   }
@@ -456,8 +493,9 @@ export function VideosPage() {
           // Texto vacío al editar → se envía "" y el backend limpia la condición (null)
           patch.condition = segmentForm.condition.trim();
         }
-        // Clip: vacío → null explícito (borra el clip y vuelve al enlace profundo)
-        patch.clipYoutubeId = segmentForm.clipYoutubeId.trim() || null;
+        // Clip: el formulario ya no lo edita, así que el patch lo omite y el
+        // backend deja intacto el clip existente (el enlace profundo sigue
+        // siendo el fallback cuando no hay clip).
         await api.updateVideoSegment(editingSegmentId, patch);
       }
       setSegmentForm(null);
@@ -729,6 +767,33 @@ export function VideosPage() {
     },
   ];
 
+  // Preview line under «Condición»: the resolved symptom (with its id) or an
+  // explicit warning that the save would drop the condition. Rendered only
+  // when the form already carries a condition or a symptom id, and only after
+  // the backend answered — no guessing while typing.
+  const conditionHint = (() => {
+    if (!segmentForm || conditionPreview == null) return null;
+    const typedCondition = segmentForm.condition.trim();
+    const hasSymptomId = segmentForm.symptomId.trim() !== "";
+    if (conditionPreview.matched && conditionPreview.symptomId != null) {
+      return (
+        <span className="block mt-1 text-xs text-emerald-800">
+          Se guardará como «{conditionPreview.condition}» (síntoma #{conditionPreview.symptomId})
+          {hasSymptomId
+            ? " — el ID de síntoma manda sobre el texto libre."
+            : "."}
+        </span>
+      );
+    }
+    if (!typedCondition) return null;
+    return (
+      <span className="block mt-1 text-xs text-amber-700">
+        «{typedCondition}» no está en el vocabulario de la evaluación: se guardará «sin condición»
+        y el segmento no podrá aprobarse hasta asignarle un síntoma.
+      </span>
+    );
+  })();
+
   return (
     <div>
       <div className="flex items-center justify-between">
@@ -949,12 +1014,13 @@ export function VideosPage() {
                   onChange={(e) =>
                     setSegmentForm((f) => (f ? { ...f, condition: e.target.value } : f))
                   }
-                  placeholder="Ej. dolor óseo"
+                  placeholder="Ej. dolores de cabeza o migrañas"
                 />
                 <span className="block mt-1 text-xs text-stone-400">
                   Se normaliza contra el vocabulario de la evaluación. Vaciar y guardar borra la
                   condición (queda «sin condición»).
                 </span>
+                {conditionHint}
               </label>
               <label className="block text-sm">
                 ID síntoma (opcional)
@@ -971,23 +1037,6 @@ export function VideosPage() {
                   Tiene prioridad sobre el texto libre.
                 </span>
               </label>
-              {editingSegmentId != null && (
-                <label className="block text-sm sm:col-span-2">
-                  ID clip en YouTube (opcional)
-                  <input
-                    className="mt-1 w-full border border-stone-300 px-3 py-2"
-                    value={segmentForm.clipYoutubeId}
-                    onChange={(e) =>
-                      setSegmentForm((f) => (f ? { ...f, clipYoutubeId: e.target.value } : f))
-                    }
-                    placeholder="Sin clip — enlace al vídeo original"
-                  />
-                  <span className="block mt-1 text-xs text-stone-400">
-                    Solo sube clips tras permiso escrito (docs/video-permissions.md). Guardar
-                    vacío borra el clip.
-                  </span>
-                </label>
-              )}
             </div>
             <div className="flex gap-3">
               <button
