@@ -1,0 +1,41 @@
+# Feature: file-size-refactor
+
+Objetivo: bajar por debajo de 400 líneas cada archivo de `backend/src` y `frontend/src`
+que hoy mezcla más de una responsabilidad, partiendo por costura de responsabilidad
+y no por conteo de líneas.
+
+## Specs
+
+- **S1** — El usuario pide: «no, miremos las clases que tenga muchas lineas de codigo y reducirlas a menos de 400 lineas».
+- **S2** — El usuario autoriza el orden propuesto, verbatim: «arrancar» (después de la tabla de 18 archivos ordenada por valor/riesgo: backend puro con buena red de tests primero, páginas React después).
+- **S3** — Umbral: 400 líneas por archivo, medido con `wc -l` sobre el archivo final.
+- **S4** — Costura de responsabilidad, no de conteo: si la partición honesta deja un archivo por encima de 400, se reporta en vez de forzar el número. Un archivo no cuenta como refactorizado si quedan dos conceptos unidos por un import cruzado.
+- **S5** — Los tres archivos que no son deuda quedan fuera del alcance, salvo pedido explícito: `frontend/src/app/components/ui/sidebar.tsx` (vendorizado de shadcn/ui), `backend/src/seed/priceListProducts.ts` (datos de seed), `backend/src/db/schema.ts` (declaración de tablas).
+- **S6** — La superficie pública no cambia: ningún import externo se modifica. El archivo original queda como barrel que re-exporta, para que `../agent/prompt.js` y equivalentes sigan resolviendo.
+- **S7** — Cada unidad cierra con la suite completa en verde (`npx vitest run` en `backend`, equivalente en `frontend`) y un commit propio.
+
+## Tasks
+
+- T1 — `backend/src/agent/prompt.ts` (584) — refactor — done (096487ca)
+- T2 — `backend/src/services/videoService.ts` (586) — refactor — pendiente
+- T3 — `backend/src/tools/parsers.ts` (459) — refactor — pendiente
+- T4 — `backend/src/tools/media.ts` (475) — refactor — pendiente
+- T5 — `backend/src/routes/adminAssessment.ts` (413) — refactor — pendiente
+- T6 — `backend/src/routes/assistant.ts` (528) — refactor — pendiente
+- T7 — `backend/src/db/migrate.ts` (426) — refactor — pendiente
+- T8 — `backend/src/routes/admin.ts` (1153) — refactor — pendiente
+- T9 — `frontend/src/app/admin/api.ts` (589) — refactor — pendiente
+- T10 — `frontend/src/app/admin/DataTable.tsx` (401) — refactor — pendiente
+- T11 — `frontend/src/app/admin/ReferrersPage.tsx` (497) — refactor — pendiente
+- T12 — `frontend/src/app/components/chat/ChatIntake.tsx` (474) — refactor — pendiente
+- T13 — `frontend/src/app/components/assessment/AssessmentWidget.tsx` (563) — refactor — pendiente
+- T14 — `frontend/src/app/admin/CustomerScreening.tsx` (611) — refactor — pendiente
+- T15 — `frontend/src/app/admin/AssessmentAdminPage.tsx` (828) — refactor — pendiente
+- T16 — `frontend/src/app/components/chat/ChatSession.tsx` (937) — refactor — pendiente
+- T17 — `frontend/src/app/admin/VideosPage.tsx` (1272) — refactor — pendiente
+
+## Log
+
+- **L1** — Pedido original, verbatim: «no, miremos las clases que tenga muchas lineas de codigo y reducirlas a menos de 400 lineas».
+- **L2** — Medición inicial (2026, sesión actual): 21 archivos superan 400 líneas, 13.282 líneas en total. Descontando los 3 que S5 excluye, quedan 18 archivos y 11.393 líneas. Orden propuesto y aceptado con «arrancar» (S2).
+- **L3** — Aclaración de criterio registrada antes de escribir código: 400 líneas es un umbral de carga de revisión, no una métrica de calidad; ver S4.
