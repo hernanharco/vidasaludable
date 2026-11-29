@@ -29,6 +29,22 @@ describe("assessment seed vocabulary integrity", () => {
     expect(symptomIds.every((id) => Number.isInteger(id) && id > 0)).toBe(true);
   });
 
+  it("symptom names are textually distinct", () => {
+    // The video pipeline matches analyzer output against `name_es`, so two
+    // symptoms sharing a name would be ambiguous there even with distinct ids.
+    const names = seedData.symptoms.map((s) => s.name_es);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("each symptom lists a nutrient at most once", () => {
+    // A repeated nutrient_id inside one symptom would silently double that
+    // weight in the seed while still passing the membership/weight checks.
+    const duplicated = Object.entries(map)
+      .filter(([, mappings]) => new Set(mappings.map((m) => m.nutrient_id)).size !== mappings.length)
+      .map(([symptomId]) => symptomId);
+    expect(duplicated).toEqual([]);
+  });
+
   it("every symptom has at least one nutrient mapping", () => {
     const unmapped = seedData.symptoms
       .filter((s) => (map[String(s.id)] ?? []).length === 0)
