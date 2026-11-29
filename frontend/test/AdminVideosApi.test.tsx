@@ -25,7 +25,7 @@ const SEGMENT: VideoSegment = {
   id: 7,
   videoId: 1,
   condition: "Dolor óseo",
-  symptomId: 12,
+  symptomIds: [12],
   startS: 90,
   endS: 180,
   title: "Introducción a la vitamina D",
@@ -107,7 +107,7 @@ describe("admin videos api client", () => {
     expect(out.segments).toEqual([SEGMENT]);
   });
 
-  it("createVideoSegment posts bounds/title/condition to /api/admin/video-segments", async () => {
+  it("createVideoSegment posts bounds/title/symptomIds to /api/admin/video-segments", async () => {
     mockFetch.mockResolvedValueOnce(ok(201, { segment: SEGMENT }));
     const input = {
       videoId: 1,
@@ -115,7 +115,7 @@ describe("admin videos api client", () => {
       endS: 180,
       title: "Introducción a la vitamina D",
       summary: "Resumen del segmento.",
-      condition: "dolor óseo",
+      symptomIds: [12],
     };
     const out = await api.createVideoSegment(input);
     expect(mockFetch).toHaveBeenCalledWith(

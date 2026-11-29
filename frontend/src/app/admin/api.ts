@@ -187,8 +187,14 @@ export type VideoPatch = Partial<Pick<VideoInput, "title" | "speaker" | "status"
 export interface VideoSegment {
   id: number;
   videoId: number;
-  condition: string | null; // normalized symptom text; null → needs assignment
-  symptomId: number | null;
+  /** Ids of the assessment symptoms assigned to this segment, in the stable
+   *  order the human chose them (segment-multi-symptom T5). Flat list = the
+   *  condition: ANY of them cites the segment in the chat (S2); `[]` → the
+   *  segment has no condition. Supersedes the deprecated singular `symptomId`. */
+  symptomIds: number[];
+  /** Derived server-side: symptom names joined with " / "; null when the
+   *  symptom set is empty (sin condición). Never written by the UI. */
+  condition: string | null;
   startS: number;
   endS: number;
   title: string;
@@ -205,8 +211,10 @@ export interface SegmentInput {
   endS: number;
   title: string;
   summary?: string;
-  condition?: string | null;
-  symptomId?: number | null;
+  /** Replaces the previous set server-side (backend T3): every id must exist
+   *  in the assessment vocabulary (unknown → 400) and `[]` explicitly clears
+   *  the condition. Always sent by the UI, empty set included. */
+  symptomIds: number[];
 }
 
 export type SegmentPatch = Partial<Omit<SegmentInput, "videoId">> & {

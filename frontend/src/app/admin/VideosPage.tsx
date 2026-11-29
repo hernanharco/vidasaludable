@@ -61,7 +61,11 @@ interface SegmentFormState {
   endS: string;
   title: string;
   summary: string;
-  symptomId: string;
+  /** Ids in the order the human chose them — sent verbatim as `symptomIds`
+   *  (the sent set replaces the previous one; `[]` clears the condition). */
+  symptomIds: number[];
+  /** Pending pick of the «Agregar síntoma…» select ("" = placeholder). */
+  nextSymptomId: string;
 }
 
 function emptySegmentForm(videoId: number | null): SegmentFormState {
@@ -71,15 +75,17 @@ function emptySegmentForm(videoId: number | null): SegmentFormState {
     endS: "",
     title: "",
     summary: "",
-    symptomId: "",
+    symptomIds: [],
+    nextSymptomId: "",
   };
 }
 
 /**
  * "Vídeos educativos": biblioteca de vídeos analizados por el pipeline y sus
  * segmentos por condición. Los segmentos `enabled=1` se inyectan en el chat
- * (citados con [VIDEO:id]); los `condition=null` necesitan asignación de
- * síntoma antes de aprobarse. Mantenimiento interno: tablas + formularios
+ * (citados con [VIDEO:id]); los `symptomIds` vacíos (`condition=null`) no se
+ * citan hasta asignarles al menos un síntoma (S4 — el backend no bloquea
+ * aprobación alguna). Mantenimiento interno: tablas + formularios
  * simples, sin estado elaborado.
  */
 export function VideosPage() {
@@ -114,10 +120,10 @@ export function VideosPage() {
   const [selectedSegmentIds, setSelectedSegmentIds] = useState<number[]>([]);
   const [renderedSegmentIds, setRenderedSegmentIds] = useState<number[]>([]);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
-  // Assessment vocabulary for the segment condition select (T7): the 95
-  // questionnaire symptoms. Loaded once — a segment's condition IS one of them,
-  // so picking from the list removes free-text normalization (and its silent
-  // «sin condición» fallback) from the UI entirely.
+  // Assessment vocabulary for the segment symptom field (T7/T5): the 95
+  // questionnaire symptoms. Loaded once — a segment's condition is derived
+  // from this list (one or more ids), so picking from it keeps free-text
+  // normalization (and its silent «sin condición» fallback) out of the UI.
   const [symptoms, setSymptoms] = useState<AssessmentSymptom[]>([]);
 
   useEffect(() => {
@@ -182,6 +188,14 @@ export function VideosPage() {
 
   const videoTitle = (id: string) =>
     videos.find((v) => String(v.id) === id)?.title ?? `vídeo #${id}`;
+
+  // Chip label for a vocabulary id: `#id — name` once the assessment list is
+  // loaded, the bare id as a fallback (the wire still carries the id itself,
+  // so a slow/failed vocabulary fetch degrades the label, never the data).
+  const symptomLabel = (id: number) => {
+    const sym = symptoms.find((s) => s.id === id);
+    return sym ? `#${id} — ${sym.nameEs}` : `#${id}`;
+  };
 
   // Marca → deep link into the original video at the segment's start minute,
   // so the operator can watch it in place before deciding its condition.
@@ -422,7 +436,9 @@ export function VideosPage() {
       endS: String(row.endS),
       title: row.title,
       summary: row.summary,
-      symptomId: row.symptomId == null ? "" : String(row.symptomId),
+      // Stable order: the chips (and the payload) reproduce the stored order.
+      symptomIds: [...row.symptomIds],
+      nextSymptomId: "",
     });
     setError(null);
   }
@@ -446,11 +462,10 @@ export function VideosPage() {
       setError("Selecciona el vídeo al que pertenece el segmento.");
       return;
     }
-    const symptomRaw = segmentForm.symptomId.trim();
-    if (symptomRaw && !/^\d+$/.test(symptomRaw)) {
-      setError("El ID de síntoma debe ser un número entero.");
-      return;
-    }
+    // The ordered id list IS the condition (S2: flat list, any of them cites
+    // the segment). Sent for create and edit alike; `[]` is the explicit
+    // clear (backend replaces the previous set with it).
+    const symptomIds = segmentForm.symptomIds;
     setSaving(true);
     try {
       if (editingSegmentId == null) {
@@ -460,17 +475,16 @@ export function VideosPage() {
           endS,
           title,
           summary: segmentForm.summary,
-          ...(symptomRaw ? { symptomId: Number(symptomRaw) } : {}),
+          symptomIds,
         });
       } else {
-        const patch: SegmentPatch = { title, startS, endS, summary: segmentForm.summary };
-        if (symptomRaw) {
-          patch.symptomId = Number(symptomRaw);
-        } else {
-          // «Sin condición» explícito al editar: "" y el backend limpia la
-          // condición (condition/symptomId a null).
-          patch.condition = "";
-        }
+        const patch: SegmentPatch = {
+          title,
+          startS,
+          endS,
+          summary: segmentForm.summary,
+          symptomIds,
+        };
         // Clip: el formulario ya no lo edita, así que el patch lo omite y el
         // backend deja intacto el clip existente (el enlace profundo sigue
         // siendo el fallback cuando no hay clip).
@@ -484,6 +498,34 @@ export function VideosPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  /** Appends the pending selection to the chip list (S1: explicit «Agregar»
+   *  button). No-op when the select sits on its placeholder, when the id is
+   *  not in the loaded vocabulary (free text / invented ids are impossible —
+   *  the value only ever comes from the option list), or when it is already
+   *  chosen: duplicates can never enter the set. */
+  function addSymptom() {
+    if (!segmentForm) return;
+    const raw = segmentForm.nextSymptomId;
+    if (!raw) return; // nothing selected → do nothing, never throw
+    const id = Number(raw);
+    if (!Number.isInteger(id)) return;
+    if (!symptoms.some((s) => s.id === id)) return; // vocabulary only
+    setSegmentForm((f) => {
+      if (!f) return f;
+      if (f.symptomIds.includes(id)) return { ...f, nextSymptomId: "" };
+      return { ...f, symptomIds: [...f.symptomIds, id], nextSymptomId: "" };
+    });
+  }
+
+  /** Drops one chip. The set never holds duplicates, so filtering by id
+   *  removes exactly that chip; on the last one the form falls back to the
+   *  «sin condición» state (and saving then sends `symptomIds: []`). */
+  function removeSymptom(id: number) {
+    setSegmentForm((f) =>
+      f ? { ...f, symptomIds: f.symptomIds.filter((x) => x !== id) } : f,
+    );
   }
 
   async function handleToggleSegment(row: VideoSegment) {
@@ -658,8 +700,17 @@ export function VideosPage() {
       header: "Condición",
       sortable: true,
       render: (s) =>
-        s.condition ? (
-          <span>{s.condition}</span>
+        s.symptomIds.length > 0 ? (
+          <span className="flex flex-wrap gap-1">
+            {s.symptomIds.map((id) => (
+              <span
+                key={id}
+                className="inline-block rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-900"
+              >
+                {symptomLabel(id)}
+              </span>
+            ))}
+          </span>
         ) : (
           <span className="text-amber-700 font-medium">sin condición</span>
         ),
@@ -843,8 +894,8 @@ export function VideosPage() {
             <h2 className="font-serif text-xl">Segmentos</h2>
             <p className="mt-1 text-sm text-stone-500">
               Excerpts temporizados por condición. Los segmentos <strong>activos</strong> se
-              inyectan en el chat; los que están <em>sin condición</em> necesitan asignación de
-              síntoma antes de aprobarse.
+              inyectan en el chat; los que están <em>sin condición</em> no se citan hasta que
+              tengan al menos un síntoma.
             </p>
           </div>
           <div className="flex items-end gap-3">
@@ -957,28 +1008,75 @@ export function VideosPage() {
                   }
                 />
               </label>
-              <label className="block text-sm sm:col-span-2">
-                Síntoma del segmento (opcional)
-                <select
-                  className="mt-1 w-full border border-stone-300 px-3 py-2 bg-white"
-                  value={segmentForm.symptomId}
-                  onChange={(e) =>
-                    setSegmentForm((f) => (f ? { ...f, symptomId: e.target.value } : f))
-                  }
-                >
-                  <option value="">Sin condición — no se inyecta en el chat</option>
-                  {symptoms.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      #{s.id} — {s.nameEs}
-                    </option>
-                  ))}
-                </select>
-                <span className="block mt-1 text-xs text-stone-400">
+              <div
+                role="group"
+                aria-label="Síntomas del segmento (opcional)"
+                className="sm:col-span-2"
+              >
+                <span className="block text-sm">Síntomas del segmento (opcional)</span>
+                {segmentForm.symptomIds.length === 0 ? (
+                  <span className="mt-1 block text-sm font-medium text-amber-700">
+                    sin condición
+                  </span>
+                ) : (
+                  <ul className="mt-1 flex flex-wrap gap-2">
+                    {segmentForm.symptomIds.map((id) => {
+                      const label = symptomLabel(id);
+                      return (
+                        <li
+                          key={id}
+                          className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs text-emerald-900"
+                        >
+                          <span>{label}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeSymptom(id)}
+                            aria-label={`Quitar ${label}`}
+                            className="font-medium text-red-700 hover:underline"
+                          >
+                            Quitar
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <select
+                    aria-label="Agregar síntoma…"
+                    value={segmentForm.nextSymptomId}
+                    onChange={(e) =>
+                      setSegmentForm((f) =>
+                        f ? { ...f, nextSymptomId: e.target.value } : f,
+                      )
+                    }
+                    className="min-w-0 flex-1 border border-stone-300 px-3 py-2 bg-white text-sm"
+                  >
+                    <option value="">Agregar síntoma…</option>
+                    {/* Vocabulary minus the chosen ids: an already-chosen
+                        symptom is never offered again (no duplicates). */}
+                    {symptoms
+                      .filter((s) => !segmentForm.symptomIds.includes(s.id))
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          #{s.id} — {s.nameEs}
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={addSymptom}
+                    className="px-4 py-2 border border-emerald-800 text-emerald-900 text-sm hover:bg-emerald-50"
+                  >
+                    Agregar
+                  </button>
+                </div>
+                <span className="mt-1 block text-xs text-stone-400">
                   Vocabulario del cuestionario de evaluación (no hay texto libre): el segmento se
-                  cita en el chat cuando el usuario reporta ese síntoma. Sin selección queda «sin
-                  condición» y no se puede aprobar.
+                  cita en el chat cuando el usuario reporta cualquiera de esos síntomas. Sin
+                  ningún síntoma queda «sin condición» y el segmento no se cita en el chat.
                 </span>
-              </label>
+              </div>
             </div>
             <div className="flex gap-3">
               <button

@@ -4,7 +4,7 @@ import { render, screen, waitFor, within, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VideosPage } from "../src/app/admin/VideosPage";
 import { api } from "../src/app/admin/api";
-import type { Video, VideoSegment } from "../src/app/admin/api";
+import type { AssessmentSymptom, Video, VideoSegment } from "../src/app/admin/api";
 
 // Mock fetch (same harness style as VideoCards.test.tsx). The admin api client
 // runs for real on top of it, so URL/method/body assertions cover the page →
@@ -43,12 +43,29 @@ const VIDEOS: Video[] = [
   },
 ];
 
+// Assessment vocabulary served to the segment form (T5): three rows cover
+// "already chosen" vs "still on offer". The real endpoint has 96 (S5), but the
+// UI contract only needs a list to pick from without free text.
+const SYMPTOMS: AssessmentSymptom[] = [
+  { id: 12, nameEs: "Cansancio después de un ejercicio ligero" },
+  { id: 26, nameEs: "Dolores de cabeza o migrañas" },
+  { id: 40, nameEs: "Falta de energía" },
+];
+
+/** Mirrors the backend derivation (T3): names joined with " / ", null if empty. */
+function conditionFor(symptomIds: number[]): string | null {
+  if (symptomIds.length === 0) return null;
+  return symptomIds
+    .map((id) => SYMPTOMS.find((s) => s.id === id)?.nameEs ?? `#${id}`)
+    .join(" / ");
+}
+
 const SEGMENTS: VideoSegment[] = [
   {
     id: 7,
     videoId: 1,
-    condition: "Dolor óseo",
-    symptomId: 12,
+    symptomIds: [12, 26],
+    condition: "Cansancio después de un ejercicio ligero / Dolores de cabeza o migrañas",
     startS: 90,
     endS: 180,
     title: "Introducción a la vitamina D",
@@ -61,8 +78,8 @@ const SEGMENTS: VideoSegment[] = [
   {
     id: 8,
     videoId: 2,
+    symptomIds: [],
     condition: null,
-    symptomId: null,
     startS: 0,
     endS: 45,
     title: "Magnesio antes de dormir",
@@ -160,11 +177,15 @@ function installFetchMock() {
     }
     if (url === "/api/admin/video-segments" && method === "POST") {
       const body = JSON.parse(String(init?.body ?? "{}"));
+      // Backend T3: `symptomIds` replaces the set; `condition` is derived.
+      const symptomIds: number[] = Array.isArray(body.symptomIds)
+        ? body.symptomIds
+        : [];
       const segment: VideoSegment = {
         id: 99,
         videoId: body.videoId,
-        condition: body.condition ?? null,
-        symptomId: body.symptomId ?? null,
+        symptomIds,
+        condition: conditionFor(symptomIds),
         startS: body.startS,
         endS: body.endS,
         title: body.title,
@@ -181,7 +202,16 @@ function installFetchMock() {
     if (segRoute && method === "PATCH") {
       const id = Number(segRoute[1]);
       const body = JSON.parse(String(init?.body ?? "{}"));
-      segmentsState = segmentsState.map((s) => (s.id === id ? { ...s, ...body } : s));
+      segmentsState = segmentsState.map((s) => {
+        if (s.id !== id) return s;
+        const merged: VideoSegment = { ...s, ...body };
+        // Backend T3: a sent symptomIds list replaces the set and re-derives
+        // the `condition` text (names joined with " / ", null when empty).
+        if (Array.isArray(body.symptomIds)) {
+          merged.condition = conditionFor(body.symptomIds);
+        }
+        return merged;
+      });
       const segment = segmentsState.find((s) => s.id === id);
       return ok(200, { segment });
     }
@@ -191,15 +221,10 @@ function installFetchMock() {
       return ok(204, null);
     }
     if (url === "/api/admin/assessment/symptoms" && method === "GET") {
-      // The segment condition select is fed by this list (the 95-symptom
-      // assessment vocabulary); three rows are enough for the UI contract.
-      return ok(200, {
-        symptoms: [
-          { id: 12, nameEs: "Cansancio después de un ejercicio ligero" },
-          { id: 26, nameEs: "Dolores de cabeza o migrañas" },
-          { id: 40, nameEs: "Falta de energía" },
-        ],
-      });
+      // The segment form's «Agregar síntoma…» select is fed by this list (the
+      // assessment vocabulary, S5 — no free text); three rows cover the UI
+      // contract (chosen vs still on offer).
+      return ok(200, { symptoms: SYMPTOMS.map((s) => ({ ...s })) });
     }
     if (url === "/api/admin/video-segments/bulk-delete" && method === "POST") {
       const body = JSON.parse(String(init?.body ?? "{}"));
@@ -413,6 +438,9 @@ describe("VideosPage admin CRM", () => {
       endS: 25,
       title: "Segmento nuevo",
     });
+    // T5: create always carries the symptom set — the empty one is sent
+    // explicitly (`[]` = sin condición), never omitted.
+    expect(JSON.parse(String(segmentPosts[0]![1].body)).symptomIds).toEqual([]);
     expect(await screen.findByText("Segmento nuevo")).toBeInTheDocument();
   });
 
@@ -910,48 +938,155 @@ describe("VideosPage admin CRM", () => {
     });
   });
 
-  // ─── T3: segment edit PATCH semantics ───────────────────────────────
+  // ─── T5: segment-multi-symptom — chips + «Agregar» select + symptomIds ──
 
-  it("condition select: options come from the assessment vocabulary, never free text", async () => {
-    const user = userEvent.setup();
-    render(<VideosPage />);
+  /** Opens the segment-7 edit form (fixture: symptomIds [12, 26], clip
+   *  "clipA1") and returns its <form> element for scoped queries. */
+  async function openSegment7Edit(user: ReturnType<typeof userEvent.setup>) {
     const row = (await screen.findByText("Introducción a la vitamina D")).closest(
       "tr",
     ) as HTMLElement;
     await user.click(within(row).getByRole("button", { name: "Editar" }));
     await screen.findByText(/Editar segmento #7/);
+    return screen.getByText(/Editar segmento #7/).closest("form") as HTMLElement;
+  }
 
-    // The old free-text + numeric id pair is gone: the condition is a closed
-    // list of the 95 questionnaire symptoms.
+  it("symptom field: chosen symptoms render as chips and the «Agregar» select offers only the rest of the vocabulary", async () => {
+    const user = userEvent.setup();
+    render(<VideosPage />);
+    const form = await openSegment7Edit(user);
+
+    // The old free-text + numeric id pair is gone: only vocabulary ids, no text.
     expect(screen.queryByLabelText(/^Condición \(texto libre\)/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^ID síntoma/)).not.toBeInTheDocument();
 
-    const select = screen.getByLabelText(/^Síntoma del segmento/) as HTMLSelectElement;
-    // Loaded from the vocabulary, prefixed with the explicit «sin condición».
-    await waitFor(() => expect(select.options.length).toBe(4));
-    expect(select.options[0]!.textContent).toMatch(/Sin condición/);
-    expect(select.options[1]!.textContent).toBe("#12 — Cansancio después de un ejercicio ligero");
-    expect(select.options[2]!.textContent).toBe("#26 — Dolores de cabeza o migrañas");
-    // Segment 7 already carries symptomId 12 → selected on open.
-    expect(select.value).toBe("12");
+    // Stored pair → one chip per symptom, in the stored order, each with «Quitar».
+    await waitFor(() => {
+      const chips = within(form).getAllByRole("button", { name: /^Quitar / });
+      expect(chips.map((c) => c.getAttribute("aria-label"))).toEqual([
+        "Quitar #12 — Cansancio después de un ejercicio ligero",
+        "Quitar #26 — Dolores de cabeza o migrañas",
+      ]);
+    });
+
+    // The select is fed by the assessment vocabulary MINUS the chosen ids.
+    const select = within(form).getByLabelText("Agregar síntoma…") as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBe(2)); // placeholder + 40
+    expect(select.options[0]!.textContent).toMatch(/Agregar síntoma/);
+    expect(select.options[1]!.textContent).toBe("#40 — Falta de energía");
+    expect(within(select).queryByRole("option", { name: /Cansancio/ })).toBeNull();
+    expect(within(select).queryByRole("option", { name: /Dolores de cabeza/ })).toBeNull();
+
+    // S4 copy: the helper under the field must not claim approval is blocked —
+    // it says the segment is not cited in the chat until it has a symptom.
+    expect(within(form).getByText(/no se cita en el chat/)).toBeInTheDocument();
+    expect(within(form).queryByText(/no se puede aprobar/)).toBeNull();
   });
 
-  it("segment edit PATCH: choosing a symptom in the select sends its id (no condition key) and never touches the clip", async () => {
+  it("«Agregar» appends a chip, grows the count and stops offering that symptom (no-op with nothing selected)", async () => {
     const user = userEvent.setup();
     render(<VideosPage />);
-    const row = (await screen.findByText("Introducción a la vitamina D")).closest(
-      "tr",
-    ) as HTMLElement;
-    await user.click(within(row).getByRole("button", { name: "Editar" }));
-    await screen.findByText(/Editar segmento #7/);
+    const form = await openSegment7Edit(user);
+    const select = within(form).getByLabelText("Agregar síntoma…") as HTMLSelectElement;
+    const add = within(form).getByRole("button", { name: "Agregar" });
+    await waitFor(() => expect(select.options.length).toBe(2));
 
-    // Segment 7 arrives with symptomId 12 and clip "clipA1". Picking another
-    // symptom must send symptomId (numeric) with NO condition key, and the clip
-    // field left the form (the transcript already carries the excerpt), so the
-    // patch omits clipYoutubeId and the backend keeps the stored clip.
-    const select = screen.getByLabelText(/^Síntoma del segmento/);
-    await waitFor(() => expect((select as HTMLSelectElement).options.length).toBe(4));
+    // Nothing selected → «Agregar» does nothing and must not throw.
+    expect(within(form).getAllByRole("button", { name: /^Quitar / })).toHaveLength(2);
+    await user.click(add);
+    expect(within(form).getAllByRole("button", { name: /^Quitar / })).toHaveLength(2);
+
+    // Pick the remaining vocabulary row and append it.
     await user.selectOptions(select, "40");
+    await user.click(add);
+    const chips = within(form).getAllByRole("button", { name: /^Quitar / });
+    expect(chips).toHaveLength(3);
+    expect(chips[2]).toHaveAccessibleName("Quitar #40 — Falta de energía");
+    // The symptom just added is no longer offered (nothing left to pick twice).
+    expect(select.options.length).toBe(1); // placeholder only
+    expect(within(select).queryByRole("option", { name: /Falta de energía/ })).toBeNull();
+  });
+
+  it("a symptom already chosen is never offered again and cannot be added twice", async () => {
+    const user = userEvent.setup();
+    render(<VideosPage />);
+    const form = await openSegment7Edit(user);
+    const select = within(form).getByLabelText("Agregar síntoma…") as HTMLSelectElement;
+    const add = within(form).getByRole("button", { name: "Agregar" });
+    await waitFor(() => expect(select.options.length).toBe(2));
+
+    // 12 and 26 already sit on chips → the vocabulary withholds them.
+    expect(within(select).queryByRole("option", { name: /Cansancio/ })).toBeNull();
+    expect(within(select).queryByRole("option", { name: /Dolores de cabeza/ })).toBeNull();
+
+    await user.selectOptions(select, "40");
+    await user.click(add);
+    // The select resets to the placeholder, so a second «Agregar» click adds
+    // nothing and the chip list never contains the same id twice.
+    await user.click(add);
+    const labels = within(form)
+      .getAllByRole("button", { name: /^Quitar / })
+      .map((b) => b.getAttribute("aria-label"));
+    expect(labels).toEqual([
+      "Quitar #12 — Cansancio después de un ejercicio ligero",
+      "Quitar #26 — Dolores de cabeza o migrañas",
+      "Quitar #40 — Falta de energía",
+    ]);
+    expect(new Set(labels).size).toBe(3);
+    expect(select.options.length).toBe(1);
+  });
+
+  it("«Quitar» removes exactly one chip and re-offers that symptom in the select", async () => {
+    const user = userEvent.setup();
+    render(<VideosPage />);
+    const form = await openSegment7Edit(user);
+    const select = within(form).getByLabelText("Agregar síntoma…") as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBe(2));
+
+    const before = within(form).getAllByRole("button", { name: /^Quitar / });
+    expect(before).toHaveLength(2);
+    await user.click(before[1]!); // «Quitar» on #26 only
+
+    const after = within(form).getAllByRole("button", { name: /^Quitar / });
+    expect(after).toHaveLength(1);
+    expect(after[0]).toHaveAccessibleName("Quitar #12 — Cansancio después de un ejercicio ligero");
+    // 26 is back on offer (alongside 40); 12 still is not.
+    await waitFor(() => expect(select.options.length).toBe(3));
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(["", "26", "40"]);
+  });
+
+  it("removing the last chip leaves the form in the «sin condición» state", async () => {
+    const user = userEvent.setup();
+    render(<VideosPage />);
+    const form = await openSegment7Edit(user);
+    await waitFor(() =>
+      expect(within(form).getAllByRole("button", { name: /^Quitar / })).toHaveLength(2),
+    );
+
+    await user.click(within(form).getAllByRole("button", { name: /^Quitar / })[0]!);
+    await user.click(within(form).getAllByRole("button", { name: /^Quitar / })[0]!);
+
+    expect(within(form).queryAllByRole("button", { name: /^Quitar / })).toHaveLength(0);
+    expect(within(form).getByText("sin condición")).toBeInTheDocument();
+    // The whole vocabulary is on offer again.
+    const select = within(form).getByLabelText("Agregar síntoma…") as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBe(4));
+  });
+
+  it("segment edit PATCH: «Agregar» + save sends the full ordered symptomIds and no symptomId/condition keys", async () => {
+    const user = userEvent.setup();
+    render(<VideosPage />);
+    const form = await openSegment7Edit(user);
+
+    // Segment 7 arrives with symptomIds [12, 26] and clip "clipA1". Appending
+    // 40 must send the WHOLE ordered list (stored pair + appended) with NO
+    // legacy symptomId/condition keys; the clip field left the form (the
+    // transcript already carries the excerpt), so the patch also omits
+    // clipYoutubeId and the backend keeps the stored clip.
+    const select = within(form).getByLabelText("Agregar síntoma…") as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBe(2));
+    await user.selectOptions(select, "40");
+    await user.click(within(form).getByRole("button", { name: "Agregar" }));
     expect(screen.queryByLabelText(/^ID clip en YouTube/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
@@ -962,25 +1097,24 @@ describe("VideosPage admin CRM", () => {
     );
     expect(patch).toBeDefined();
     const body = JSON.parse(String(patch![1].body));
-    expect(body).toMatchObject({ symptomId: 40 });
+    expect(body.symptomIds).toEqual([12, 26, 40]);
+    expect("symptomId" in body).toBe(false);
     expect("condition" in body).toBe(false);
     expect("clipYoutubeId" in body).toBe(false);
   });
 
-  it("segment edit PATCH: «Sin condición» sends condition: \"\" (explicit clear) and no symptomId key", async () => {
+  it("segment edit PATCH: removing every chip sends symptomIds: [] (explicit clear) and no symptomId/condition keys", async () => {
     const user = userEvent.setup();
     render(<VideosPage />);
-    const row = (await screen.findByText("Introducción a la vitamina D")).closest(
-      "tr",
-    ) as HTMLElement;
-    await user.click(within(row).getByRole("button", { name: "Editar" }));
-    await screen.findByText(/Editar segmento #7/);
+    const form = await openSegment7Edit(user);
+    await waitFor(() =>
+      expect(within(form).getAllByRole("button", { name: /^Quitar / })).toHaveLength(2),
+    );
 
-    // Back to the empty option: the patch must send the explicit clear
-    // condition: "" (backend nulls it) and no symptomId key at all.
-    const select = screen.getByLabelText(/^Síntoma del segmento/);
-    await waitFor(() => expect((select as HTMLSelectElement).options.length).toBe(4));
-    await user.selectOptions(select, "");
+    // Quitar both chips → the empty set is sent explicitly (`[]` clears the
+    // condition server-side), never the legacy condition: "" key.
+    await user.click(within(form).getAllByRole("button", { name: /^Quitar / })[0]!);
+    await user.click(within(form).getAllByRole("button", { name: /^Quitar / })[0]!);
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
     const patch = mockFetch.mock.calls.find(
@@ -990,9 +1124,35 @@ describe("VideosPage admin CRM", () => {
     );
     expect(patch).toBeDefined();
     const body = JSON.parse(String(patch![1].body));
-    expect(body).toMatchObject({ condition: "" });
+    expect(body.symptomIds).toEqual([]);
     expect("symptomId" in body).toBe(false);
+    expect("condition" in body).toBe(false);
     expect("clipYoutubeId" in body).toBe(false);
+  });
+
+  it("segments table lists the condition as chips (or «sin condición») and the search matches the derived text", async () => {
+    const user = userEvent.setup();
+    render(<VideosPage />);
+    const row = (await screen.findByText("Introducción a la vitamina D")).closest(
+      "tr",
+    ) as HTMLElement;
+
+    // Derived condition → one chip per symptom, in the stored order.
+    expect(
+      await screen.findByText("#12 — Cansancio después de un ejercicio ligero"),
+    ).toBeInTheDocument();
+    expect(within(row).getByText("#26 — Dolores de cabeza o migrañas")).toBeInTheDocument();
+
+    // Empty set → amber «sin condición».
+    const emptyRow = screen.getByText("Magnesio antes de dormir").closest("tr") as HTMLElement;
+    expect(within(emptyRow).getByText("sin condición")).toBeInTheDocument();
+
+    // The search box keeps matching the derived `condition` text.
+    await user.type(screen.getAllByRole("searchbox")[1]!, "Dolores de cabeza");
+    expect(await screen.findByText("Introducción a la vitamina D")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText("Magnesio antes de dormir")).not.toBeInTheDocument(),
+    );
   });
 
   // ─── Opción B: análisis con transcripción json3 (sin yt-dlp) ─────────
