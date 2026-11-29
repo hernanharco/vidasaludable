@@ -8,12 +8,17 @@ import {
 import { createDatabase } from "../src/db/client.js";
 import type { Db } from "../src/db/client.js";
 import { migrate } from "../src/db/migrate.js";
+import { assessmentSymptoms } from "../src/db/assessmentSchema.js";
 import { seedProducts } from "../src/seed/seedProducts.js";
 import { seedGuidance } from "../src/seed/seedGuidance.js";
 import { buildApp } from "../src/index.js";
 import { createVideoService } from "../src/services/videoService.js";
-import type { VideoSegment } from "../src/db/schema.js";
+import type { SegmentRow } from "../src/services/videoService.js";
 import type { Hono } from "hono";
+
+/** `assessment_symptoms` row the route-level fixtures condition on — the
+ * segment's `tema:` line derives from it through the join table. */
+const BACK_PAIN_ID = 29; // "Dolor de espalda"
 
 /**
  * T6 — agent integration for educational video segments.
@@ -213,8 +218,8 @@ describe("ask route: video block injection + video_refs filtering", () => {
   let app: Hono;
   let capturedBodies: Array<{ systemInstruction?: unknown }>;
   let cannedReply = "";
-  let enabledSegment: VideoSegment;
-  let disabledSegment: VideoSegment;
+  let enabledSegment: SegmentRow;
+  let disabledSegment: SegmentRow;
 
   const post = (path: string, body: unknown) =>
     app.request(path, {
@@ -259,6 +264,12 @@ describe("ask route: video block injection + video_refs filtering", () => {
     await migrate(db);
     await seedProducts(db);
     await seedGuidance(db);
+    // The segments below carry a real symptom in `video_segment_symptoms`
+    // (segment-multi-symptom T2): the prompt's `tema:` line derives from the
+    // join table, which FKs into assessment_symptoms.
+    db.insert(assessmentSymptoms)
+      .values({ id: BACK_PAIN_ID, nameEs: "Dolor de espalda" })
+      .run();
 
     // One approved (enabled) segment and one not yet approved (enabled=0).
     const videos = createVideoService(db);
@@ -270,7 +281,7 @@ describe("ask route: video block injection + video_refs filtering", () => {
     });
     enabledSegment = videos.createSegment({
       videoId: video.id,
-      condition: "Dolor de espalda",
+      symptomIds: [BACK_PAIN_ID],
       startS: 10,
       endS: 70,
       title: "Ejercicios para la espalda",
@@ -355,7 +366,7 @@ describe("ask route: video block injection + video_refs filtering", () => {
     // (seedProducts: "Nutrilite™ Cal Mag D Plus" 110606, Double X 121576).
     const productSegment = createVideoService(db).createSegment({
       videoId: enabledSegment.videoId,
-      condition: "Dolor de espalda",
+      symptomIds: [BACK_PAIN_ID],
       startS: 0,
       endS: 120,
       title: "Nutrición para la espalda",

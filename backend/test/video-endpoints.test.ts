@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createDatabase } from "../src/db/client.js";
 import type { Db } from "../src/db/client.js";
 import { migrate } from "../src/db/migrate.js";
 import { assessmentSymptoms } from "../src/db/assessmentSchema.js";
-import { products } from "../src/db/schema.js";
+import { products, videoSegments, videoSegmentSymptoms } from "../src/db/schema.js";
 import { buildApp } from "../src/index.js";
 import { createVideoService } from "../src/services/videoService.js";
 import type { Hono } from "hono";
@@ -102,8 +102,7 @@ describe("video endpoints (T7)", () => {
       });
       const disabled = svc.createSegment({
         videoId: video.id,
-        condition: "Apatía",
-        symptomId: APATIA,
+        symptomIds: [APATIA],
         startS: 5,
         endS: 40,
         title: "Sin aprobar",
@@ -112,8 +111,7 @@ describe("video endpoints (T7)", () => {
       });
       const enabled = svc.createSegment({
         videoId: video.id,
-        condition: "Dolor de espalda",
-        symptomId: BACK_PAIN,
+        symptomIds: [BACK_PAIN],
         startS: 123,
         endS: 180,
         title: "Ejercicios para la espalda",
@@ -128,6 +126,7 @@ describe("video endpoints (T7)", () => {
           id: number;
           title: string;
           condition: string | null;
+          symptomIds: number[];
           summary: string;
           url: string;
           speaker: string;
@@ -142,6 +141,9 @@ describe("video endpoints (T7)", () => {
       expect(data.videos[0]).toEqual({
         id: enabled.id,
         title: "Ejercicios para la espalda",
+        // Derived from the join table (segment-multi-symptom wire contract):
+        // ordered symptomIds + condition joined with " / ".
+        symptomIds: [BACK_PAIN],
         condition: "Dolor de espalda",
         summary: "Movilidad suave.",
         // Fallback URL rule: original id + integer seconds, no `s` suffix.
@@ -400,7 +402,16 @@ describe("video endpoints (T7)", () => {
       return ((await res.json()) as { video: { id: number } }).video.id;
     };
 
-    it("creates a segment with symptomId → condition text derived from name_es", async () => {
+    /** Join rows of one segment, in rowid (= insertion) order. */
+    const joinRows = (segmentId: number) =>
+      db
+        .select()
+        .from(videoSegmentSymptoms)
+        .where(eq(videoSegmentSymptoms.segmentId, segmentId))
+        .orderBy(sql`video_segment_symptoms.rowid`)
+        .all();
+
+    it("creates a segment with the legacy symptomId → derived condition + symptomIds wire (singular symptomId gone)", async () => {
       const videoId = await makeVideo("segSym01");
       const res = await send("POST", "/admin/video-segments", {
         videoId,
@@ -412,14 +423,20 @@ describe("video endpoints (T7)", () => {
       });
       expect(res.status).toBe(201);
       const data = (await res.json()) as {
-        segment: { condition: string | null; symptomId: number | null; enabled: number };
+        segment: { id: number; condition: string | null; symptomIds: number[]; enabled: number } &
+          Record<string, unknown>;
       };
       expect(data.segment.condition).toBe("Dolor de espalda"); // the symptom's name_es
-      expect(data.segment.symptomId).toBe(BACK_PAIN);
+      expect(data.segment.symptomIds).toEqual([BACK_PAIN]);
+      expect("symptomId" in data.segment).toBe(false); // leaves the wire
       expect(data.segment.enabled).toBe(0); // not approved by default
+      // Legacy path (kept for the pipeline/older clients) stores source='pipeline'.
+      expect(joinRows(data.segment.id).map((r) => [r.symptomId, r.source])).toEqual([
+        [BACK_PAIN, "pipeline"],
+      ]);
     });
 
-    it("creates a segment with an unmatched condition → condition and symptomId stay null", async () => {
+    it("creates a segment with an unmatched condition → condition and symptomIds stay empty", async () => {
       const videoId = await makeVideo("segUnm01");
       const res = await send("POST", "/admin/video-segments", {
         videoId,
@@ -431,13 +448,13 @@ describe("video endpoints (T7)", () => {
       });
       expect(res.status).toBe(201);
       const data = (await res.json()) as {
-        segment: { condition: string | null; symptomId: number | null };
+        segment: { condition: string | null; symptomIds: number[] };
       };
       expect(data.segment.condition).toBeNull();
-      expect(data.segment.symptomId).toBeNull();
+      expect(data.segment.symptomIds).toEqual([]);
     });
 
-    it("creates a segment with a matched condition string → normalized symptomId + name_es", async () => {
+    it("creates a segment with a matched condition string → normalized symptomIds + name_es", async () => {
       const videoId = await makeVideo("segMat01");
       const res = await send("POST", "/admin/video-segments", {
         videoId,
@@ -449,10 +466,12 @@ describe("video endpoints (T7)", () => {
       });
       expect(res.status).toBe(201);
       const data = (await res.json()) as {
-        segment: { condition: string | null; symptomId: number | null };
+        segment: { id: number; condition: string | null; symptomIds: number[] };
       };
-      expect(data.segment.symptomId).toBe(BACK_PAIN);
+      expect(data.segment.symptomIds).toEqual([BACK_PAIN]);
       expect(data.segment.condition).toBe("Dolor de espalda");
+      // Free-text path resolves at most one symptom and writes source='pipeline'.
+      expect(joinRows(data.segment.id).map((r) => r.source)).toEqual(["pipeline"]);
     });
 
     it("rejects invalid bounds (startS >= endS or negative) with 400", async () => {
@@ -618,7 +637,7 @@ describe("video endpoints (T7)", () => {
       expect(data.segment.summary).toBe("nueva");
     });
 
-    it("PATCH condition applies the same normalization rules (match → name_es, unmatched → nulls)", async () => {
+    it("PATCH condition applies the same normalization rules (match → name_es, unmatched → clears)", async () => {
       const videoId = await makeVideo("segCon01");
       const created = await send("POST", "/admin/video-segments", {
         videoId,
@@ -628,38 +647,256 @@ describe("video endpoints (T7)", () => {
       });
       const { segment } = (await created.json()) as { segment: { id: number } };
 
-      // Matched (accent-insensitive): symptomId + accented name_es.
+      // Matched (accent-insensitive): symptomIds + accented name_es.
       const matched = await send("PATCH", `/admin/video-segments/${segment.id}`, {
         condition: "ansiedad o tension",
       });
       expect(matched.status).toBe(200);
       const matchedData = (await matched.json()) as {
-        segment: { condition: string | null; symptomId: number | null };
+        segment: { condition: string | null; symptomIds: number[] };
       };
-      expect(matchedData.segment.symptomId).toBe(ANXIETY);
+      expect(matchedData.segment.symptomIds).toEqual([ANXIETY]);
       expect(matchedData.segment.condition).toBe("Ansiedad o tensión");
 
-      // symptomId given → condition overwritten from that symptom's name_es.
+      // symptomId given → set replaced with that single symptom.
       const byId = await send("PATCH", `/admin/video-segments/${segment.id}`, {
         symptomId: JOINT_PAIN,
       });
       const byIdData = (await byId.json()) as {
-        segment: { condition: string | null; symptomId: number | null };
+        segment: { condition: string | null; symptomIds: number[] };
       };
-      expect(byIdData.segment.symptomId).toBe(JOINT_PAIN);
+      expect(byIdData.segment.symptomIds).toEqual([JOINT_PAIN]);
       expect(byIdData.segment.condition).toBe(
         "Dolor en las articulaciones, enfermedades inflamatorias (por ejemplo artritis) o rigidez",
       );
 
-      // Unmatched → both fields cleared to null.
+      // Unmatched → the set is cleared.
       const unmatched = await send("PATCH", `/admin/video-segments/${segment.id}`, {
         condition: "zzz no existe",
       });
       const unmatchedData = (await unmatched.json()) as {
-        segment: { condition: string | null; symptomId: number | null };
+        segment: { condition: string | null; symptomIds: number[] };
       };
       expect(unmatchedData.segment.condition).toBeNull();
-      expect(unmatchedData.segment.symptomId).toBeNull();
+      expect(unmatchedData.segment.symptomIds).toEqual([]);
+    });
+
+    // ─── segment-multi-symptom (T3, S1/S2) ───────────────────────────────
+
+    it("POST with symptomIds → wire exposes ordered symptomIds + derived condition, never the singular symptomId", async () => {
+      const videoId = await makeVideo("segIds01");
+      const res = await send("POST", "/admin/video-segments", {
+        videoId,
+        startS: 10,
+        endS: 70,
+        title: "Multi",
+        summary: "s",
+        symptomIds: [BACK_PAIN, ANXIETY],
+      });
+      expect(res.status).toBe(201);
+      const data = (await res.json()) as {
+        segment: { id: number; condition: string | null; symptomIds: number[] } &
+          Record<string, unknown>;
+      };
+      expect(data.segment.symptomIds).toEqual([BACK_PAIN, ANXIETY]);
+      expect(data.segment.condition).toBe("Dolor de espalda / Ansiedad o tensión");
+      expect("symptomId" in data.segment).toBe(false);
+
+      // Stored: one join row per id, source 'manual' (the admin form owns
+      // this set); the deprecated columns are never written.
+      expect(joinRows(data.segment.id).map((r) => [r.symptomId, r.source])).toEqual([
+        [BACK_PAIN, "manual"],
+        [ANXIETY, "manual"],
+      ]);
+      const raw = db
+        .select()
+        .from(videoSegments)
+        .where(eq(videoSegments.id, data.segment.id))
+        .get()!;
+      expect(raw.condition).toBeNull();
+      expect(raw.symptomId).toBeNull();
+    });
+
+    it("POST with symptomIds: [] → segment without condition (no join rows)", async () => {
+      const videoId = await makeVideo("segIds02");
+      const res = await send("POST", "/admin/video-segments", {
+        videoId,
+        startS: 0,
+        endS: 30,
+        title: "Vacío",
+        symptomIds: [],
+      });
+      expect(res.status).toBe(201);
+      const data = (await res.json()) as {
+        segment: { id: number; condition: string | null; symptomIds: number[] };
+      };
+      expect(data.segment.symptomIds).toEqual([]);
+      expect(data.segment.condition).toBeNull();
+      expect(joinRows(data.segment.id)).toEqual([]);
+    });
+
+    it("symptomIds WINS over the legacy symptomId/condition fields when both are sent (source manual)", async () => {
+      const videoId = await makeVideo("segIds09");
+      const res = await send("POST", "/admin/video-segments", {
+        videoId,
+        startS: 0,
+        endS: 30,
+        title: "Ambos",
+        // New multi-symptom wire + legacy single-symptom fields together.
+        symptomIds: [BACK_PAIN],
+        symptomId: ANXIETY,
+        condition: "ansiedad o tension",
+      });
+      expect(res.status).toBe(201);
+      const data = (await res.json()) as {
+        segment: { id: number; condition: string | null; symptomIds: number[] };
+      };
+      expect(data.segment.symptomIds).toEqual([BACK_PAIN]);
+      expect(data.segment.condition).toBe("Dolor de espalda");
+      // The winner is the admin-owned set: source manual, not pipeline.
+      expect(joinRows(data.segment.id).map((r) => [r.symptomId, r.source])).toEqual([
+        [BACK_PAIN, "manual"],
+      ]);
+    });
+
+    it("POST duplicate symptomIds are DEDUPLICATED (one wire entry and one join row per id)", async () => {
+      const videoId = await makeVideo("segIds03");
+      const res = await send("POST", "/admin/video-segments", {
+        videoId,
+        startS: 0,
+        endS: 30,
+        title: "Duplicados",
+        symptomIds: [ANXIETY, ANXIETY, BACK_PAIN],
+      });
+      expect(res.status).toBe(201);
+      const data = (await res.json()) as {
+        segment: { id: number; condition: string | null; symptomIds: number[] };
+      };
+      expect(data.segment.symptomIds).toEqual([ANXIETY, BACK_PAIN]);
+      expect(data.segment.condition).toBe("Ansiedad o tensión / Dolor de espalda");
+      expect(joinRows(data.segment.id)).toHaveLength(2);
+    });
+
+    it("POST an unknown symptomIds entry → 400 'symptom not found' and NO segment is created", async () => {
+      const videoId = await makeVideo("segIds04");
+      const before = createVideoService(db).listSegments().length;
+      const res = await send("POST", "/admin/video-segments", {
+        videoId,
+        startS: 0,
+        endS: 30,
+        title: "Nunca creado",
+        symptomIds: [BACK_PAIN, 99999],
+      });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe("symptom not found");
+      expect(createVideoService(db).listSegments().length).toBe(before);
+    });
+
+    it("POST symptomIds must be an array of integers (null / string / float / numeric string → 400)", async () => {
+      const videoId = await makeVideo("segIds05");
+      for (const bad of [null, "nope", 3, [3.5], [ANXIETY, "29"]]) {
+        const res = await send("POST", "/admin/video-segments", {
+          videoId,
+          startS: 0,
+          endS: 30,
+          title: "Malformado",
+          symptomIds: bad,
+        });
+        expect(res.status).toBe(400);
+        expect(((await res.json()) as { error: string }).error).toBe(
+          "symptomIds must be an array of integers",
+        );
+      }
+    });
+
+    it("PATCH symptomIds REPLACES the previous set and every row becomes source manual", async () => {
+      const videoId = await makeVideo("segIds06");
+      // Legacy path first: a single symptom stored as source='pipeline'.
+      const created = await send("POST", "/admin/video-segments", {
+        videoId,
+        startS: 0,
+        endS: 30,
+        title: "Legado",
+        symptomId: ANXIETY,
+      });
+      const { segment } = (await created.json()) as { segment: { id: number } };
+      expect(joinRows(segment.id).map((r) => r.source)).toEqual(["pipeline"]);
+
+      const res = await send("PATCH", `/admin/video-segments/${segment.id}`, {
+        symptomIds: [BACK_PAIN, JOINT_PAIN],
+      });
+      expect(res.status).toBe(200);
+      const data = (await res.json()) as {
+        segment: { condition: string | null; symptomIds: number[] } & Record<string, unknown>;
+      };
+      expect(data.segment.symptomIds).toEqual([BACK_PAIN, JOINT_PAIN]);
+      expect(data.segment.condition).toBe(
+        "Dolor de espalda / Dolor en las articulaciones, enfermedades inflamatorias (por ejemplo artritis) o rigidez",
+      );
+      expect("symptomId" in data.segment).toBe(false);
+      // Replacement, not merge: the old ANXIETY (pipeline) pair is gone and
+      // both rows of the sent set are stored as 'manual'.
+      expect(joinRows(segment.id).map((r) => [r.symptomId, r.source])).toEqual([
+        [BACK_PAIN, "manual"],
+        [JOINT_PAIN, "manual"],
+      ]);
+    });
+
+    it("PATCH an unknown symptomIds entry → 400 and the segment keeps its previous symptoms", async () => {
+      const videoId = await makeVideo("segIds07");
+      const created = await send("POST", "/admin/video-segments", {
+        videoId,
+        startS: 0,
+        endS: 30,
+        title: "Intocado",
+        symptomIds: [ANXIETY],
+      });
+      const { segment } = (await created.json()) as { segment: { id: number } };
+      const fetchWire = async () => {
+        const res = await get(`/admin/video-segments?video_id=${videoId}`);
+        const list = (await res.json()) as {
+          segments: Array<{ id: number; condition: string | null; symptomIds: number[] }>;
+        };
+        return list.segments.find((s) => s.id === segment.id)!;
+      };
+      const before = await fetchWire();
+
+      const res = await send("PATCH", `/admin/video-segments/${segment.id}`, {
+        symptomIds: [BACK_PAIN, 99999],
+      });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe("symptom not found");
+
+      const after = await fetchWire();
+      expect(after.symptomIds).toEqual([ANXIETY]);
+      expect(after.condition).toBe("Ansiedad o tensión");
+      expect(joinRows(segment.id).map((r) => [r.symptomId, r.source])).toEqual([
+        [ANXIETY, "manual"],
+      ]);
+      expect(after).toEqual(before); // the failed PATCH changed nothing
+    });
+
+    it("PATCH symptomIds: [] clears the condition (rows deleted)", async () => {
+      const videoId = await makeVideo("segIds08");
+      const created = await send("POST", "/admin/video-segments", {
+        videoId,
+        startS: 0,
+        endS: 30,
+        title: "A vaciar",
+        symptomIds: [BACK_PAIN, ANXIETY],
+      });
+      const { segment } = (await created.json()) as { segment: { id: number } };
+
+      const res = await send("PATCH", `/admin/video-segments/${segment.id}`, {
+        symptomIds: [],
+      });
+      expect(res.status).toBe(200);
+      const data = (await res.json()) as {
+        segment: { condition: string | null; symptomIds: number[] };
+      };
+      expect(data.segment.symptomIds).toEqual([]);
+      expect(data.segment.condition).toBeNull();
+      expect(joinRows(segment.id)).toEqual([]);
     });
 
     it("PATCH clipYoutubeId sets and clears the clip id", async () => {

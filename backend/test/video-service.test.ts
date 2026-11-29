@@ -2,9 +2,9 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createDatabase } from "../src/db/client.js";
 import type { Db } from "../src/db/client.js";
 import { migrate } from "../src/db/migrate.js";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { assessmentSymptoms } from "../src/db/assessmentSchema.js";
-import { videoSegments } from "../src/db/schema.js";
+import { videoSegments, videoSegmentSymptoms } from "../src/db/schema.js";
 import { createVideoService, parseSegmentProductList } from "../src/services/videoService.js";
 import { matchSymptom, normalizeSymptomText } from "../src/services/symptomMatcher.js";
 import seedData from "../src/seed/assessment_seed_data.json";
@@ -269,16 +269,16 @@ describe("videoService", () => {
     const video = svc.createVideo({ speaker: "Luis", youtubeId: "seg-1", url: "u", title: "t" });
     const seg = svc.createSegment({
       videoId: video.id,
-      condition: "dolor de espalda",
-      symptomId: BACK_PAIN,
+      symptomIds: [BACK_PAIN],
       startS: 12,
       endS: 75,
       title: "Dolor de espalda",
     });
     expect(seg.id).toBeGreaterThan(0);
     expect(seg.videoId).toBe(video.id);
-    expect(seg.condition).toBe("dolor de espalda");
-    expect(seg.symptomId).toBe(BACK_PAIN);
+    // Derived from the join table: the symptom's normalized `name_es`.
+    expect(seg.condition).toBe("Dolor de espalda");
+    expect(seg.symptomIds).toEqual([BACK_PAIN]);
     expect(seg.startS).toBe(12);
     expect(seg.endS).toBe(75);
     expect(seg.enabled).toBe(0);
@@ -382,8 +382,7 @@ describe("videoService", () => {
     const video = svc.createVideo({ speaker: "Luis", youtubeId: "seg-2", url: "u", title: "t" });
     const off = svc.createSegment({
       videoId: video.id,
-      condition: "cansancio",
-      symptomId: 4,
+      symptomIds: [4],
       startS: 0,
       endS: 10,
       title: "Cansancio",
@@ -391,8 +390,7 @@ describe("videoService", () => {
     });
     const on = svc.createSegment({
       videoId: video.id,
-      condition: "ansiedad",
-      symptomId: ANXIETY,
+      symptomIds: [ANXIETY],
       startS: 0,
       endS: 20,
       title: "Ansiedad",
@@ -405,6 +403,10 @@ describe("videoService", () => {
     const enabledRows = svc.listEnabledSegments();
     expect(enabledRows.map((s) => s.id)).toContain(on.id);
     expect(enabledRows.map((s) => s.id)).not.toContain(off.id);
+    // The list reads derive `condition` from the join table, not the
+    // deprecated column (see segment-multi-symptom T2).
+    expect(enabledRows.find((s) => s.id === on.id)?.condition).toBe("Ansiedad o tensión");
+    expect(svc.listSegments().find((s) => s.id === off.id)?.condition).toBe("Apatía");
   });
 
   it("updateSegment patches fields and refreshes updatedAt", async () => {
@@ -418,8 +420,7 @@ describe("videoService", () => {
     });
     await new Promise((r) => setTimeout(r, 5));
     const patched = svc.updateSegment(seg.id, {
-      condition: "Dolor en las articulaciones",
-      symptomId: JOINT_PAIN,
+      symptomIds: [JOINT_PAIN],
       startS: 5,
       endS: 40,
       title: "Dolor en las articulaciones",
@@ -427,8 +428,11 @@ describe("videoService", () => {
       clipYoutubeId: "clip-abc",
       enabled: 1,
     });
-    expect(patched?.condition).toBe("Dolor en las articulaciones");
-    expect(patched?.symptomId).toBe(JOINT_PAIN);
+    // Derived condition = the symptom's normalized name (join table).
+    expect(patched?.condition).toBe(
+      "Dolor en las articulaciones, enfermedades inflamatorias (por ejemplo artritis) o rigidez",
+    );
+    expect(patched?.symptomIds).toEqual([JOINT_PAIN]);
     expect(patched?.startS).toBe(5);
     expect(patched?.endS).toBe(40);
     expect(patched?.summary).toBe("artritis y rigidez");
@@ -487,5 +491,366 @@ describe("videoService", () => {
     expect(after.map((s) => s.id).sort((x, y) => x - y)).toEqual(
       [oldA.id, oldB.id].sort((x, y) => x - y),
     );
+  });
+});
+
+/**
+ * segment-multi-symptom (T2, S2/S3): `video_segment_symptoms` is the single
+ * source of truth of a segment's condition. Every test asserts the observable
+ * effects of the rule it covers — the derived read (`symptomIds` ordered +
+ * `condition` joined with " / "), the `source` stored per pair, and the
+ * deprecated `video_segments.condition`/`symptom_id` columns staying NULL.
+ */
+describe("videoService — segment-multi-symptom (T2)", () => {
+  let db: Db;
+
+  beforeAll(async () => {
+    db = createDatabase(":memory:");
+    await migrate(db);
+    // Real symptom rows so the join-table FK can be exercised (client.ts
+    // turns foreign_keys ON) and the derived names come from real `name_es`.
+    for (const s of seededSymptoms) {
+      db.insert(assessmentSymptoms).values({ id: s.id, nameEs: s.name_es }).run();
+    }
+  });
+
+  /** Join rows of one segment, in rowid (= insertion) order. */
+  const joinRows = (segmentId: number) =>
+    db
+      .select()
+      .from(videoSegmentSymptoms)
+      .where(eq(videoSegmentSymptoms.segmentId, segmentId))
+      .orderBy(sql`video_segment_symptoms.rowid`)
+      .all();
+
+  /** Join rows of every segment of a video (id + symptom + source). */
+  const videoPairs = (videoId: number) =>
+    db
+      .select({
+        segmentId: videoSegmentSymptoms.segmentId,
+        symptomId: videoSegmentSymptoms.symptomId,
+        source: videoSegmentSymptoms.source,
+      })
+      .from(videoSegmentSymptoms)
+      .innerJoin(videoSegments, eq(videoSegmentSymptoms.segmentId, videoSegments.id))
+      .where(eq(videoSegments.videoId, videoId))
+      .orderBy(sql`video_segment_symptoms.rowid`)
+      .all();
+
+  const makeVideo = (youtubeId: string) =>
+    createVideoService(db).createVideo({
+      speaker: "Luis",
+      youtubeId,
+      url: "u",
+      title: "t",
+    });
+
+  it("createSegment writes join rows (source manual) and never the deprecated columns", () => {
+    const svc = createVideoService(db);
+    const video = makeVideo("ms-create-1");
+    const seg = svc.createSegment({
+      videoId: video.id,
+      startS: 0,
+      endS: 30,
+      title: "Multi",
+      symptomIds: [BACK_PAIN, ANXIETY],
+    });
+
+    // Raw row: the deprecated columns are never written.
+    const raw = db.select().from(videoSegments).where(eq(videoSegments.id, seg.id)).get()!;
+    expect(raw.condition).toBeNull();
+    expect(raw.symptomId).toBeNull();
+
+    // Join rows carry the set, in sent order, all assigned by the admin form.
+    const pairs = joinRows(seg.id);
+    expect(pairs.map((p) => p.symptomId)).toEqual([BACK_PAIN, ANXIETY]);
+    expect(pairs.map((p) => p.source)).toEqual(["manual", "manual"]);
+
+    // Derived read: ordered symptomIds + condition joined with " / ".
+    expect(seg.symptomIds).toEqual([BACK_PAIN, ANXIETY]);
+    expect(seg.condition).toBe("Dolor de espalda / Ansiedad o tensión");
+  });
+
+  it("createSegment without symptomIds → no join rows and derived condition null", () => {
+    const svc = createVideoService(db);
+    const video = makeVideo("ms-create-2");
+    const seg = svc.createSegment({ videoId: video.id, startS: 0, endS: 10, title: "Sin" });
+    expect(joinRows(seg.id)).toEqual([]);
+    expect(seg.symptomIds).toEqual([]);
+    expect(seg.condition).toBeNull();
+  });
+
+  it("createSegment deduplicates repeated symptom ids (first occurrence wins, one row per id)", () => {
+    const svc = createVideoService(db);
+    const video = makeVideo("ms-create-3");
+    const seg = svc.createSegment({
+      videoId: video.id,
+      startS: 0,
+      endS: 10,
+      title: "Duplicados",
+      symptomIds: [ANXIETY, ANXIETY, BACK_PAIN],
+    });
+    // The PK (segment_id, symptom_id) makes a repeated pair impossible, so
+    // the service dedupes instead of letting the driver throw a UNIQUE error.
+    expect(seg.symptomIds).toEqual([ANXIETY, BACK_PAIN]);
+    expect(joinRows(seg.id).map((p) => p.symptomId)).toEqual([ANXIETY, BACK_PAIN]);
+    expect(seg.condition).toBe("Ansiedad o tensión / Dolor de espalda");
+  });
+
+  it("updateSegment with symptomIds REPLACES the set and rewrites every row as source manual", () => {
+    const svc = createVideoService(db);
+    const video = makeVideo("ms-upd-1");
+    const seg = svc.createSegment({
+      videoId: video.id,
+      startS: 0,
+      endS: 30,
+      title: "Set inicial",
+      symptomIds: [ANXIETY],
+      symptomSource: "pipeline",
+    });
+    expect(joinRows(seg.id).map((p) => p.source)).toEqual(["pipeline"]);
+
+    const patched = svc.updateSegment(seg.id, { symptomIds: [ANXIETY, JOINT_PAIN] });
+    expect(patched?.symptomIds).toEqual([ANXIETY, JOINT_PAIN]);
+    // Replacement, not merge: the previously pipeline pair comes back as
+    // manual (the sent set replaces the previous one wholesale).
+    expect(joinRows(seg.id).map((p) => [p.symptomId, p.source])).toEqual([
+      [ANXIETY, "manual"],
+      [JOINT_PAIN, "manual"],
+    ]);
+    expect(patched?.condition).toBe(
+      "Ansiedad o tensión / Dolor en las articulaciones, enfermedades inflamatorias (por ejemplo artritis) o rigidez",
+    );
+  });
+
+  it("updateSegment with symptomIds: [] clears the condition (rows deleted, derived null)", () => {
+    const svc = createVideoService(db);
+    const video = makeVideo("ms-upd-2");
+    const seg = svc.createSegment({
+      videoId: video.id,
+      startS: 0,
+      endS: 30,
+      title: "A borrar",
+      symptomIds: [ANXIETY, BACK_PAIN],
+    });
+    const patched = svc.updateSegment(seg.id, { symptomIds: [] });
+    expect(joinRows(seg.id)).toEqual([]);
+    expect(patched?.symptomIds).toEqual([]);
+    expect(patched?.condition).toBeNull();
+  });
+
+  it("updateSegment without symptomIds leaves the symptom set untouched", () => {
+    const svc = createVideoService(db);
+    const video = makeVideo("ms-upd-3");
+    const seg = svc.createSegment({
+      videoId: video.id,
+      startS: 0,
+      endS: 30,
+      title: "Original",
+      symptomIds: [ANXIETY],
+    });
+    const patched = svc.updateSegment(seg.id, { title: "Renombrado", summary: "s" });
+    expect(patched?.symptomIds).toEqual([ANXIETY]);
+    expect(patched?.condition).toBe("Ansiedad o tensión");
+    expect(joinRows(seg.id).map((p) => p.source)).toEqual(["manual"]);
+  });
+
+  it("listSegments and listEnabledSegmentCards expose ordered symptomIds + derived condition (no singular symptomId)", () => {
+    const svc = createVideoService(db);
+    const video = makeVideo("ms-list-1");
+    const off = svc.createSegment({
+      videoId: video.id,
+      startS: 0,
+      endS: 10,
+      title: "Off",
+      symptomIds: [BACK_PAIN, JOINT_PAIN],
+    });
+    const on = svc.createSegment({
+      videoId: video.id,
+      startS: 10,
+      endS: 20,
+      title: "On",
+      symptomIds: [ANXIETY],
+      enabled: 1,
+    });
+
+    const fromList = svc.listSegments().find((s) => s.id === off.id)!;
+    expect(fromList.symptomIds).toEqual([BACK_PAIN, JOINT_PAIN]);
+    expect(fromList.condition).toBe(
+      "Dolor de espalda / Dolor en las articulaciones, enfermedades inflamatorias (por ejemplo artritis) o rigidez",
+    );
+    expect(fromList).not.toHaveProperty("symptomId");
+
+    const cards = svc.listEnabledSegmentCards();
+    const card = cards.find((c) => c.id === on.id)!;
+    expect(card.symptomIds).toEqual([ANXIETY]);
+    expect(card.condition).toBe("Ansiedad o tensión");
+    expect(card).not.toHaveProperty("symptomId");
+    expect(cards.map((c) => c.id)).not.toContain(off.id);
+  });
+
+  it("replaceSegments re-attaches each manual pair to the NEW segment with the greatest range overlap", () => {
+    const svc = createVideoService(db);
+    const video = makeVideo("ms-rep-1");
+    // Manual pair on [0,30). The swap produces [0,10) (10s overlap) and
+    // [10,40) (20s overlap) → the greatest overlap wins.
+    svc.createSegment({
+      videoId: video.id,
+      startS: 0,
+      endS: 30,
+      title: "old",
+      symptomIds: [BACK_PAIN],
+    });
+
+    const created = svc.replaceSegments(video.id, [
+      { startS: 0, endS: 10, title: "a", summary: "" },
+      { startS: 10, endS: 40, title: "b", summary: "" },
+    ]);
+    const a = created.find((s) => s.title === "a")!;
+    const b = created.find((s) => s.title === "b")!;
+
+    expect(joinRows(a.id)).toEqual([]);
+    expect(b.symptomIds).toEqual([BACK_PAIN]);
+    expect(joinRows(b.id).map((p) => [p.symptomId, p.source])).toEqual([[BACK_PAIN, "manual"]]);
+    expect(b.condition).toBe("Dolor de espalda");
+  });
+
+  it("replaceSegments discards a manual pair with no overlap and the empty target takes the pipeline symptom", () => {
+    const svc = createVideoService(db);
+    const video = makeVideo("ms-rep-2");
+    // Manual pair at [100,120): the new rows live at [0,30) → no overlap.
+    svc.createSegment({
+      videoId: video.id,
+      startS: 100,
+      endS: 120,
+      title: "old",
+      symptomIds: [ANXIETY],
+    });
+
+    const created = svc.replaceSegments(video.id, [
+      {
+        startS: 0,
+        endS: 30,
+        title: "new",
+        summary: "",
+        symptomIds: [BACK_PAIN],
+        symptomSource: "pipeline",
+      },
+    ]);
+
+    // Discarded: no manual pair survives anywhere on the video…
+    expect(videoPairs(video.id).filter((p) => p.source === "manual")).toEqual([]);
+    // …and the new segment, having ended up empty, takes the pipeline's own
+    // symptom (S3: the pipeline contributes only when no manual symptom landed).
+    expect(created).toHaveLength(1);
+    expect(created[0]!.symptomIds).toEqual([BACK_PAIN]);
+    expect(videoPairs(video.id)).toEqual([
+      { segmentId: created[0]!.id, symptomId: BACK_PAIN, source: "pipeline" },
+    ]);
+  });
+
+  it("replaceSegments skips the pipeline symptom when the target kept a manual one (S3)", () => {
+    const svc = createVideoService(db);
+    const video = makeVideo("ms-rep-3");
+    svc.createSegment({
+      videoId: video.id,
+      startS: 0,
+      endS: 30,
+      title: "old",
+      symptomIds: [ANXIETY],
+    });
+
+    const created = svc.replaceSegments(video.id, [
+      {
+        startS: 0,
+        endS: 30,
+        title: "new",
+        summary: "",
+        symptomIds: [BACK_PAIN],
+        symptomSource: "pipeline",
+      },
+    ]);
+
+    expect(created).toHaveLength(1);
+    expect(created[0]!.symptomIds).toEqual([ANXIETY]);
+    expect(videoPairs(video.id)).toEqual([
+      { segmentId: created[0]!.id, symptomId: ANXIETY, source: "manual" },
+    ]);
+  });
+
+  it("replaceSegments breaks an overlap TIE in favour of the first new segment (deterministic)", () => {
+    const svc = createVideoService(db);
+    const video = makeVideo("ms-rep-4");
+    // Manual pair [0,20): both new rows overlap by exactly 10s → the first
+    // created row wins (strictly-greater comparison keeps the earliest).
+    svc.createSegment({
+      videoId: video.id,
+      startS: 0,
+      endS: 20,
+      title: "old",
+      symptomIds: [BACK_PAIN],
+    });
+
+    const created = svc.replaceSegments(video.id, [
+      { startS: 0, endS: 10, title: "a", summary: "" },
+      { startS: 10, endS: 20, title: "b", summary: "" },
+    ]);
+    const a = created.find((s) => s.title === "a")!;
+    const b = created.find((s) => s.title === "b")!;
+    expect(a.symptomIds).toEqual([BACK_PAIN]);
+    expect(b.symptomIds).toEqual([]);
+  });
+
+  it("replaceSegments keeps every manual pair on its OWN greatest-overlap target (two pairs, two targets)", () => {
+    const svc = createVideoService(db);
+    const video = makeVideo("ms-rep-5");
+    // Two old segments, each with its own manual symptom.
+    svc.createSegment({
+      videoId: video.id,
+      startS: 0,
+      endS: 10,
+      title: "old a",
+      symptomIds: [BACK_PAIN],
+    });
+    svc.createSegment({
+      videoId: video.id,
+      startS: 50,
+      endS: 70,
+      title: "old b",
+      symptomIds: [ANXIETY],
+    });
+
+    const created = svc.replaceSegments(video.id, [
+      { startS: 0, endS: 20, title: "new a", summary: "" }, // overlaps old a only
+      { startS: 40, endS: 80, title: "new b", summary: "" }, // overlaps old b only
+    ]);
+    const newA = created.find((s) => s.title === "new a")!;
+    const newB = created.find((s) => s.title === "new b")!;
+    expect(newA.symptomIds).toEqual([BACK_PAIN]);
+    expect(newB.symptomIds).toEqual([ANXIETY]);
+    expect(videoPairs(video.id)).toEqual([
+      { segmentId: newA.id, symptomId: BACK_PAIN, source: "manual" },
+      { segmentId: newB.id, symptomId: ANXIETY, source: "manual" },
+    ]);
+  });
+
+  it("replaceSegments treats ranges as half-open [start, end): touching edges do NOT overlap", () => {
+    const svc = createVideoService(db);
+    const video = makeVideo("ms-rep-6");
+    // Old [0,10) vs new [10,30): they touch at 10 but share no second →
+    // overlap = 0 → the manual pair is discarded, not attached.
+    svc.createSegment({
+      videoId: video.id,
+      startS: 0,
+      endS: 10,
+      title: "old",
+      symptomIds: [BACK_PAIN],
+    });
+    const created = svc.replaceSegments(video.id, [
+      { startS: 10, endS: 30, title: "new", summary: "" },
+    ]);
+    expect(videoPairs(video.id)).toEqual([]);
+    expect(created[0]!.symptomIds).toEqual([]);
+    expect(created[0]!.condition).toBeNull();
   });
 });

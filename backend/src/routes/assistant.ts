@@ -93,6 +93,9 @@ export function createAssistantRouter(db: Db, deps: AssistantRouterDeps = {}): H
       videos: cards.map((card) => ({
         id: card.id, // SEGMENT id — the `[VIDEO:id]` marker the agent cites
         title: card.title,
+        // segment-multi-symptom wire: the ordered symptom set + the DERIVED
+        // condition (symptom names joined with " / ", null when empty).
+        symptomIds: card.symptomIds,
         condition: card.condition,
         summary: card.summary,
         url: resolveSegmentUrl(card),

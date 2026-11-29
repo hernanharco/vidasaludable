@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -6,7 +7,7 @@ import { createDatabase } from "../src/db/client.js";
 import type { Db } from "../src/db/client.js";
 import { migrate } from "../src/db/migrate.js";
 import { assessmentSymptoms } from "../src/db/assessmentSchema.js";
-import { products } from "../src/db/schema.js";
+import { products, videoSegments, videoSegmentSymptoms } from "../src/db/schema.js";
 import { createVideoService } from "../src/services/videoService.js";
 import type { GeminiClient } from "../src/agent/gemini.js";
 import seedData from "../src/seed/assessment_seed_data.json";
@@ -499,7 +500,7 @@ describe("buildAnalyzeSystemPrompt", () => {
 });
 
 describe("analyzeVideo (analyzer wiring)", () => {
-  it("persiste videos + segmentos con symptomId resuelto desde el vocabulario acentuado", async () => {
+  it("persiste videos + segmentos con el síntoma resuelto como par source='pipeline'", async () => {
     const db = await seededDb();
     const svc = createVideoService(db);
     const vocabulary = db
@@ -548,12 +549,24 @@ describe("analyzeVideo (analyzer wiring)", () => {
     expect(seg!.enabled).toBe(0);
     expect(seg!.startS).toBe(0);
     expect(seg!.endS).toBe(30);
-    // Normalización: symptomId + nombre acentuado del vocabulario persistidos.
-    expect(seg!.symptomId).toBe(ANXIETY);
+    // Normalización: el síntoma resuelto viaja como par source='pipeline'
+    // (segment-multi-symptom T4) y la condición derivada del join es el
+    // nombre acentuado del vocabulario.
+    expect(seg!.symptomIds).toEqual([ANXIETY]);
     expect(seg!.condition).toBe("Ansiedad o tensión");
+    const pairs = db
+      .select()
+      .from(videoSegmentSymptoms)
+      .where(eq(videoSegmentSymptoms.segmentId, seg!.id))
+      .all();
+    expect(pairs.map((p) => [p.symptomId, p.source])).toEqual([[ANXIETY, "pipeline"]]);
+    // Las columnas deprecadas nunca se escriben.
+    const raw = db.select().from(videoSegments).where(eq(videoSegments.id, seg!.id)).get()!;
+    expect(raw.symptomId).toBeNull();
+    expect(raw.condition).toBeNull();
   });
 
-  it("condición sin match → condition y symptomId null (asignación manual pendiente)", async () => {
+  it("condición sin match → symptomIds [] y condition null (asignación manual pendiente)", async () => {
     const db = await seededDb();
     const vocabulary = seedSymptoms;
     const gemini = fakeGemini(
@@ -564,8 +577,108 @@ describe("analyzeVideo (analyzer wiring)", () => {
       }),
     );
     const { segments } = await analyzeVideo({ url: YOUTUBE_URL, db, gemini, ytdlp: fakeYtdlp(), vocabulary });
+    expect(segments[0]!.symptomIds).toEqual([]);
     expect(segments[0]!.condition).toBeNull();
-    expect(segments[0]!.symptomId).toBeNull();
+  });
+
+  // S3 (segment-multi-symptom): al re-analizar, los síntomas asignados a
+  // mano se conservan por solapamiento de rango y el pipeline solo aporta
+  // el suyo cuando el segmento destino queda sin ninguno.
+  it("re-análisis: conserva el síntoma manual por solapamiento y NO añade el del pipeline (S3)", async () => {
+    const db = await seededDb();
+    const svc = createVideoService(db);
+    const video = svc.createVideo({
+      speaker: "Luis Collantes",
+      youtubeId: "0RYeUT3Yl0Q",
+      url: YOUTUBE_URL,
+      title: "Ya analizado",
+      status: "analyzed",
+    });
+    // Par manual del CRM sobre [0,30) (createSegment por defecto es 'manual').
+    svc.createSegment({
+      videoId: video.id,
+      startS: 0,
+      endS: 30,
+      title: "Manual",
+      symptomIds: [ANXIETY],
+    });
+
+    // Re-análisis: Gemini devuelve el MISMO rango con otro síntoma.
+    const gemini = fakeGemini(
+      JSON.stringify({
+        segments: [
+          { start_s: 0, end_s: 30, title: "Nuevo", summary: "s", condition: "Dolor de espalda" },
+        ],
+      }),
+    );
+    const result = await analyzeVideo({
+      url: YOUTUBE_URL,
+      db,
+      gemini,
+      ytdlp: fakeYtdlp(),
+      vocabulary: seedSymptoms,
+    });
+
+    const segs = svc.listSegments().filter((s) => s.videoId === result.video.id);
+    expect(segs).toHaveLength(1);
+    // El par manual sobrevive (solapamiento total) y la condición derivada
+    // sigue siendo la del vocabulario…
+    expect(segs[0]!.symptomIds).toEqual([ANXIETY]);
+    expect(segs[0]!.condition).toBe("Ansiedad o tensión");
+    const pairs = db
+      .select()
+      .from(videoSegmentSymptoms)
+      .where(eq(videoSegmentSymptoms.segmentId, segs[0]!.id))
+      .all();
+    // …y el síntoma del analizador NO se añadió: un solo par, source manual.
+    expect(pairs.map((p) => [p.symptomId, p.source])).toEqual([[ANXIETY, "manual"]]);
+  });
+
+  it("re-análisis: sin solapamiento el par manual se descarta y el segmento nuevo recibe el del pipeline", async () => {
+    const db = await seededDb();
+    const svc = createVideoService(db);
+    const video = svc.createVideo({
+      speaker: "Luis Collantes",
+      youtubeId: "0RYeUT3Yl0Q",
+      url: YOUTUBE_URL,
+      title: "Ya analizado",
+      status: "analyzed",
+    });
+    // Par manual en [100,130): el análisis nuevo vive en [0,30) → nada se solapa.
+    svc.createSegment({
+      videoId: video.id,
+      startS: 100,
+      endS: 130,
+      title: "Manual lejano",
+      symptomIds: [ANXIETY],
+    });
+
+    const gemini = fakeGemini(
+      JSON.stringify({
+        segments: [
+          { start_s: 0, end_s: 30, title: "Nuevo", summary: "s", condition: "Dolor de espalda" },
+        ],
+      }),
+    );
+    const result = await analyzeVideo({
+      url: YOUTUBE_URL,
+      db,
+      gemini,
+      ytdlp: fakeYtdlp(),
+      vocabulary: seedSymptoms,
+    });
+
+    const segs = svc.listSegments().filter((s) => s.videoId === result.video.id);
+    expect(segs).toHaveLength(1); // el swap reemplaza todos los segmentos
+    // Sin solapamiento el manual se descarta y el segmento, habiendo quedado
+    // vacío, sí recibe el síntoma del pipeline (S3).
+    expect(segs[0]!.symptomIds).toEqual([BACK_PAIN]);
+    const pairs = db
+      .select()
+      .from(videoSegmentSymptoms)
+      .where(eq(videoSegmentSymptoms.segmentId, segs[0]!.id))
+      .all();
+    expect(pairs.map((p) => [p.symptomId, p.source])).toEqual([[BACK_PAIN, "pipeline"]]);
   });
 
   it("inyecta el catálogo en el prompt de analyze y persiste ambos campos de productos", async () => {
@@ -1206,16 +1319,14 @@ describe("cutVideo (orquestación con clientes inyectados)", () => {
     });
     const segA = svc.createSegment({
       videoId: video.id,
-      condition: "Ansiedad o tensión",
-      symptomId: ANXIETY,
+      symptomIds: [ANXIETY],
       startS: 0,
       endS: 30,
       title: "Ansiedad o tensión",
     });
     const segB = svc.createSegment({
       videoId: video.id,
-      condition: "Dolor de espalda",
-      symptomId: BACK_PAIN,
+      symptomIds: [BACK_PAIN],
       startS: 45,
       endS: 90,
       title: "Dolor de espalda",
@@ -1400,7 +1511,7 @@ describe("runCli", () => {
     expect(video?.status).toBe("analyzed");
     const segs = svc.listSegments().filter((s) => s.videoId === video!.id);
     expect(segs).toHaveLength(1);
-    expect(segs[0]!.symptomId).toBe(ANXIETY);
+    expect(segs[0]!.symptomIds).toEqual([ANXIETY]);
     expect(segs[0]!.condition).toBe("Ansiedad o tensión");
     // T5: productos persistidos y visibles en la salida del CLI.
     expect(JSON.parse(segs[0]!.mentionedProducts!)).toEqual(["Cal Mag D Plus"]);

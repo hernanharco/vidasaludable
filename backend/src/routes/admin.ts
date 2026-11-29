@@ -5,7 +5,7 @@ import { createCatalogService } from "../services/catalogService.js";
 import type { CatalogService } from "../services/catalogService.js";
 import { createGuidanceService } from "../services/guidanceService.js";
 import { createVideoService, parseSegmentProductList } from "../services/videoService.js";
-import type { SegmentCreateInput, SegmentPatchInput } from "../services/videoService.js";
+import type { SegmentCreateInput, SegmentPatchInput, SegmentSymptomSource } from "../services/videoService.js";
 import { createAnalysisRunner } from "../services/analysisRunner.js";
 import type { AnalysisAnalyzeFn } from "../services/analysisRunner.js";
 import { AnalysisPreflightError, createAnalysisPreflight } from "../services/analysisPreflight.js";
@@ -784,12 +784,7 @@ export function createAdminRouter(db: Db, deps: AdminRouterDeps = {}): Hono {
       const videoId = Number(videoIdRaw);
       if (!Number.isInteger(videoId)) return c.json({ error: "invalid video_id" }, 400);
       return c.json({
-        segments: db
-          .select()
-          .from(videoSegments)
-          .where(eq(videoSegments.videoId, videoId))
-          .all()
-          .map(toSegmentWire),
+        segments: videoService.listSegments(videoId).map(toSegmentWire),
       });
     }
     return c.json({ segments: videoService.listSegments().map(toSegmentWire) });
@@ -815,9 +810,12 @@ export function createAdminRouter(db: Db, deps: AdminRouterDeps = {}): Hono {
     const title = String(body.title ?? "").trim();
     if (!title) return c.json({ error: "missing field: title" }, 400);
 
-    // Condition normalization (T7 contract): symptomId wins; else free-text
-    // is matched against the assessment vocabulary; unmatched → nulls.
-    const resolved = resolveConditionPatch(db, body);
+    // Condition normalization (segment-multi-symptom T3): `symptomIds` is the
+    // multi-symptom wire (the sent set REPLACES the previous one with
+    // source='manual'); the legacy `symptomId`/free-text `condition` path
+    // resolves at most one symptom with source='pipeline'. Neither path ever
+    // writes the deprecated columns.
+    const resolved = resolveSegmentSymptoms(db, body);
     if (resolved.action === "error") return c.json({ error: resolved.error }, 400);
 
     // T5: product mentions + catalog refs (arrays or JSON strings; refs
@@ -834,7 +832,7 @@ export function createAdminRouter(db: Db, deps: AdminRouterDeps = {}): Hono {
       title,
       summary: body.summary != null ? String(body.summary) : "",
       ...(resolved.action === "set"
-        ? { symptomId: resolved.symptomId, condition: resolved.condition }
+        ? { symptomIds: resolved.symptomIds, symptomSource: resolved.source }
         : {}),
       ...(productFields.action === "set" ? productFields.patch : {}),
     };
@@ -868,11 +866,11 @@ export function createAdminRouter(db: Db, deps: AdminRouterDeps = {}): Hono {
     }
     if (body.summary != null) patch.summary = String(body.summary);
 
-    const resolved = resolveConditionPatch(db, body);
+    const resolved = resolveSegmentSymptoms(db, body);
     if (resolved.action === "error") return c.json({ error: resolved.error }, 400);
     if (resolved.action === "set") {
-      patch.symptomId = resolved.symptomId;
-      patch.condition = resolved.condition;
+      patch.symptomIds = resolved.symptomIds;
+      patch.symptomSource = resolved.source;
     }
 
     if (body.enabled != null) {
@@ -938,18 +936,82 @@ export function createAdminRouter(db: Db, deps: AdminRouterDeps = {}): Hono {
 }
 
 /**
- * Condition normalization for segment create/patch (T7 contract, ODD
- * Decisions):
- * - `symptomId` present → `condition` is set from that assessment symptom's
- *   `name_es` (the normalized display text). Unknown id → error (route 400).
- * - else `condition` present → `matchSymptom` resolves the free text against
- *   the assessment vocabulary: a match stores (symptomId, name_es); an
- *   unmatched input stores (null, null) — unmatched segments keep condition
- *   NULL and need an admin assignment before approval.
- * - neither present → `none` (caller leaves the fields untouched).
+ * Condition resolution for segment create/patch (segment-multi-symptom T3):
+ * - `symptomIds` present → validated `number[]` (shape/non-integer → error,
+ *   strict `Number.isInteger`: no coercion of "29"/3.5), DEDUPLICATED (first
+ *   occurrence wins), every id must exist in `assessment_symptoms` (unknown →
+ *   error "symptom not found"). The sent set REPLACES the previous one with
+ *   source='manual'; `symptomIds: []` clears the condition. Wins over the
+ *   legacy fields when both are sent.
+ * - else legacy `symptomId`/free-text `condition` → resolveConditionPatch
+ *   (at most one symptom, source='pipeline' — kept for the analyzer and
+ *   older clients; it never writes the deprecated columns).
+ * - neither present → `none` (caller leaves the symptom set untouched).
  *
  * Pure decision logic over the already-parsed body; DB lookups happen here
  * because the assessment vocabulary is the normalization source of truth.
+ */
+type SegmentSymptomResolution =
+  | { action: "none" }
+  | { action: "set"; symptomIds: number[]; source: SegmentSymptomSource }
+  | { action: "error"; error: string };
+
+function resolveSegmentSymptoms(
+  db: Db,
+  body: Record<string, unknown>,
+): SegmentSymptomResolution {
+  if (body.symptomIds !== undefined) {
+    if (!Array.isArray(body.symptomIds)) {
+      return { action: "error", error: "symptomIds must be an array of integers" };
+    }
+    const ids: number[] = [];
+    for (const raw of body.symptomIds) {
+      if (!Number.isInteger(raw)) {
+        return { action: "error", error: "symptomIds must be an array of integers" };
+      }
+      ids.push(raw as number);
+    }
+    const unique = [...new Set(ids)]; // duplicates deduped, order kept
+    const found =
+      unique.length === 0
+        ? []
+        : db
+            .select({ id: assessmentSymptoms.id })
+            .from(assessmentSymptoms)
+            .where(inArray(assessmentSymptoms.id, unique))
+            .all();
+    if (found.length !== unique.length) {
+      return { action: "error", error: "symptom not found" };
+    }
+    return { action: "set", symptomIds: unique, source: "manual" };
+  }
+
+  const legacy = resolveConditionPatch(db, body);
+  if (legacy.action === "error") return legacy;
+  if (legacy.action === "none") return { action: "none" };
+  // Legacy path: at most one symptom, stored as source='pipeline' — exactly
+  // the source replaceSegments knows how to skip on a manual-bearing segment.
+  return {
+    action: "set",
+    symptomIds: legacy.symptomId != null ? [legacy.symptomId] : [],
+    source: "pipeline",
+  };
+}
+
+/**
+ * LEGACY condition normalization for segment create/patch (T7 contract, ODD
+ * Decisions) — reached only through resolveSegmentSymptoms when the body has
+ * no `symptomIds`:
+ * - `symptomId` present → at most one symptom resolved from its id (unknown
+ *   id → error, route 400).
+ * - else `condition` present → `matchSymptom` resolves the free text against
+ *   the assessment vocabulary: a match resolves to that symptom; an unmatched
+ *   input resolves to nothing (clears the condition).
+ * - neither present → `none` (caller leaves the fields untouched).
+ *
+ * The resolved id is written as a `video_segment_symptoms` pair with
+ * source='pipeline' — never as the deprecated `symptom_id`/`condition`
+ * columns.
  */
 type ConditionResolution =
   | { action: "none" }
@@ -1058,19 +1120,35 @@ function resolveSegmentProductPatch(
 /**
  * Wire shape for segment responses (GET/POST/PATCH): the JSON product columns
  * are delivered as PARSED arrays (T5) so consumers never touch the storage
- * format; every other field passes through raw.
+ * format; `symptomIds` is the ordered join-table state and `condition` is
+ * DERIVED from it (symptom names joined with " / ", null when empty). The
+ * singular `symptomId` leaves the wire (segment-multi-symptom T3) — it is
+ * dropped here even if a caller hands over a raw legacy row.
  */
 function toSegmentWire<
-  T extends { mentionedProducts?: string | null; productReferences?: string | null },
+  T extends {
+    symptomIds?: number[];
+    symptomId?: number | null;
+    mentionedProducts?: string | null;
+    productReferences?: string | null;
+  },
 >(
   row: T,
-): Omit<T, "mentionedProducts" | "productReferences"> & {
+): Omit<T, "mentionedProducts" | "productReferences" | "symptomId"> & {
   mentionedProducts: string[];
   productReferences: string[];
+  symptomIds: number[];
 } {
+  const {
+    mentionedProducts,
+    productReferences,
+    symptomId: _legacySymptomId,
+    ...rest
+  } = row;
   return {
-    ...row,
-    mentionedProducts: parseSegmentProductList(row.mentionedProducts),
-    productReferences: parseSegmentProductList(row.productReferences),
+    ...rest,
+    symptomIds: [...(row.symptomIds ?? [])],
+    mentionedProducts: parseSegmentProductList(mentionedProducts),
+    productReferences: parseSegmentProductList(productReferences),
   };
 }

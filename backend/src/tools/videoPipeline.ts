@@ -26,9 +26,10 @@ import { migrate } from "../db/migrate.js";
 import { assessmentSymptoms } from "../db/assessmentSchema.js";
 import { products } from "../db/schema.js";
 import { createVideoService, parseSegmentProductList } from "../services/videoService.js";
+import type { SegmentRow } from "../services/videoService.js";
 import type { SymptomCandidate } from "../services/symptomMatcher.js";
 import { matchSymptom } from "../services/symptomMatcher.js";
-import type { Video, VideoSegment } from "../db/schema.js";
+import type { Video } from "../db/schema.js";
 import { createGeminiClient } from "../agent/gemini.js";
 import type { GeminiClient } from "../agent/gemini.js";
 import { parseJson3Transcript, parseGeminiSegmentsResult, parseVideoId } from "./parsers.js";
@@ -130,7 +131,10 @@ export interface AnalyzeVideoOptions {
 
 export interface AnalyzeResult {
   video: Video;
-  segments: VideoSegment[];
+  /** Segment rows as the service exposes them: `symptomIds` (the analyzer's
+   * resolved symptom travels as a source='pipeline' pair) + the derived
+   * `condition`. */
+  segments: SegmentRow[];
 }
 
 /**
@@ -292,37 +296,30 @@ export async function analyzeVideo(opts: AnalyzeVideoOptions): Promise<AnalyzeRe
   }
   const parsed = parsedResult.segments;
 
-  // Normalize each condition against the same vocabulary that was injected.
-  const resolved = parsed.map((seg) => {
+  // Fix M1: the segment swap (delete old + insert new) runs as ONE atomic
+  // replace BEFORE status/metadata updates — a mid-swap DB failure rolls
+  // back (previous segments intact) and leaves status untouched (S3).
+  //
+  // Normalize each condition against the same vocabulary that was injected and
+  // carry it as a `symptomIds` pair with source='pipeline' (segment-
+  // multi-symptom T4): the S3 preservation rule (keep the segment's manual
+  // symptoms, skip the pipeline's for those) lives in replaceSegments — no
+  // overlap/merge logic is duplicated here.
+  const replacementRows = parsed.map((seg) => {
     const hit = seg.condition ? matchSymptom(seg.condition, vocabulary) : null;
     return {
+      symptomIds: hit ? [hit.id] : [],
+      symptomSource: "pipeline" as const,
       startS: seg.startS,
       endS: seg.endS,
       title: seg.title,
       summary: seg.summary,
-      condition: hit ? hit.name_es : null,
-      symptomId: hit ? hit.id : null,
+      enabled: 0,
       // T5: menciones crudas (todas) + solo las refs válidas del catálogo.
       mentionedProducts: seg.products.map((p) => p.mention),
       productReferences: seg.products.filter((p) => p.ref).map((p) => p.ref),
     };
   });
-
-  // Fix M1: the segment swap (delete old + insert new) runs as ONE atomic
-  // replace BEFORE status/metadata updates — a mid-swap DB failure rolls
-  // back (previous segments intact) and leaves status untouched (S3).
-  const replacementRows = resolved.map((seg) => ({
-    condition: seg.condition,
-    symptomId: seg.symptomId,
-    startS: seg.startS,
-    endS: seg.endS,
-    title: seg.title,
-    summary: seg.summary,
-    enabled: 0,
-    // T5: menciones crudas (todas) y solo las refs válidas del catálogo.
-    mentionedProducts: seg.mentionedProducts,
-    productReferences: seg.productReferences,
-  }));
 
   let video = svc.getVideoByYoutubeId(youtubeId);
   if (video) {
@@ -514,8 +511,9 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
         out(`  YouTube: ${video.url}`);
         out(`  Speaker: ${video.speaker}${video.durationS ? ` · ${video.durationS}s` : ""}`);
         for (const seg of segments) {
+          // The condition shown by the CLI is the DERIVED join text ("A / B").
           const cond = seg.condition
-            ? ` (${seg.condition}${seg.symptomId != null ? `, symptomId=${seg.symptomId}` : ""})`
+            ? ` (${seg.condition}${seg.symptomIds.length > 0 ? `, symptomIds=${seg.symptomIds.join(",")}` : ""})`
             : " (sin condición asignada)";
           // T5: productos mencionados en el segmento (menciones crudas y
           // refs válidas del catálogo) — visibles en la salida del CLI.
