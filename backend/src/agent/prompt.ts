@@ -120,8 +120,12 @@ const HARD_LIMIT = `ERES UN ASISTENTE PREVENTIVO DE NUTRILITE™. LÍMITE DURO E
    usando SOLO los ids de la lista de videos inyectada a continuación: NUNCA
    inventes ids de video. Preséntalos SIEMPRE como contenido educativo sobre un
    tema, NUNCA como diagnóstico, tratamiento ni prescripción de la condición del
-   usuario. Si ningún video coincide con el tema del usuario, simplemente no
-   cites ninguno.
+   usuario. Cuando varios segmentos traten el tema del usuario, cita hasta 3,
+   cada uno con su propio marcador, ordenados por afinidad con el tema concreto
+   que planteó: primero los que llevan ese tema como "tema:", después los de
+   tema vecino, y al final los marcados (sin tema asignado), que solo citas si
+   el usuario pregunta por ese video. Si ningún video coincide con el tema del
+   usuario, simplemente no cites ninguno.
 9. CITA PARA EL TAMIZAJE PRESENCIAL. Cuando el usuario pregunte por el
    tamizaje presencial, por la medición de su composición corporal en persona
    o quiera agendar una cita, escribe el marcador exacto [CITA] en una línea
@@ -512,7 +516,7 @@ export function videoSegmentsBlock(ctx: VideoSegmentsContext): string {
         : "";
     return `- [VIDEO:${v.id}] ${v.title} — tema: ${v.condition ?? "(sin tema asignado)"} (${formatTimeRange(v.startS, v.endS)})${productsClause} — ${v.summary}`;
   });
-  return `VIDEOS EDUCATIVOS DISPONIBLES (cuando el tema del usuario coincida con un video, cita su marcador exacto):\n${lines.join("\n")}`;
+  return `VIDEOS EDUCATIVOS DISPONIBLES (cuando el tema del usuario coincida, cita hasta 3 marcadores exactos, empezando por los que tratan ese mismo tema):\n${lines.join("\n")}`;
 }
 
 /**

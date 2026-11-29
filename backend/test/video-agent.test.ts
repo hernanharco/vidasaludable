@@ -67,8 +67,9 @@ describe("videoSegmentsBlock", () => {
         { id: 3, title: "Sueño saludable", condition: null, summary: "Hábitos de descanso.", startS: 0, endS: 300 },
       ],
     });
+    // Plural header: the block never caps the model at a single card.
     expect(block).toContain(
-      "VIDEOS EDUCATIVOS DISPONIBLES (cuando el tema del usuario coincida con un video, cita su marcador exacto):",
+      "VIDEOS EDUCATIVOS DISPONIBLES (cuando el tema del usuario coincida, cita hasta 3 marcadores exactos, empezando por los que tratan ese mismo tema):",
     );
     // T4 Phase A: each line carries the YouTube-style time range after the topic.
     expect(block).toContain(
@@ -210,6 +211,14 @@ describe("buildSystemPrompt (video context parameter)", () => {
     const prompt = buildSystemPrompt(catalog, null, guidance, { items: [] });
     expect(prompt).toContain("8.");
     expect(prompt).toContain("[VIDEO:id]");
+  });
+
+  it("pins the citation contract: how many videos and in which priority", () => {
+    const prompt = buildSystemPrompt(catalog, null, guidance, { items: [] });
+    // The count is explicit, so the model no longer defaults to one card.
+    expect(prompt).toContain("cita hasta 3");
+    // Same-topic segments come first; untagged ones only on direct request.
+    expect(prompt).toContain("(sin tema asignado)");
   });
 });
 
