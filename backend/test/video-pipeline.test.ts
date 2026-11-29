@@ -34,7 +34,7 @@ import {
   runCli,
 } from "../src/tools/videoPipeline.js";
 
-/** Real 95-symptom vocabulary — accented Spanish, source of truth for `condition`. */
+/** Real 96-symptom vocabulary — accented Spanish, source of truth for `condition`. */
 const seedSymptoms = seedData.symptoms as { id: number; name_es: string }[];
 
 const ANXIETY = 3; // "Ansiedad o tensión"
@@ -115,7 +115,7 @@ function fakeFfmpeg(cuts: Array<{ input: string; output: string; startS: number;
   };
 }
 
-/** In-memory DB migrated with production DDL + the real 95-symptom vocabulary. */
+/** In-memory DB migrated with production DDL + the real 96-symptom vocabulary. */
 async function seededDb(): Promise<Db> {
   const db = createDatabase(":memory:");
   await migrate(db);
@@ -507,7 +507,7 @@ describe("analyzeVideo (analyzer wiring)", () => {
       .from(assessmentSymptoms)
       .all()
       .map((r) => ({ id: r.id, name_es: r.nameEs }));
-    expect(vocabulary.length).toBe(95);
+    expect(vocabulary.length).toBe(96);
 
     const capture: { systemPrompt?: string; userMessage?: string } = {};
     // Gemini devuelve una entrada del vocabulario ACENTUADA ("Ansiedad o tensión").

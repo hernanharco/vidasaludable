@@ -379,6 +379,10 @@
     {
       "id": 95,
       "name_es": "Mala visión nocturna"
+    },
+    {
+      "id": 96,
+      "name_es": "Tiroides (hipotiroidismo, metabolismo lento)"
     }
   ],
   "nutrients": [
@@ -1580,11 +1584,45 @@
         "nutrient_id": "vitamina_a",
         "weight": 1
       }
+    ],
+    "96": [
+      {
+        "nutrient_id": "selenio",
+        "weight": 2
+      },
+      {
+        "nutrient_id": "zinc",
+        "weight": 2
+      },
+      {
+        "nutrient_id": "ferro",
+        "weight": 2
+      },
+      {
+        "nutrient_id": "vitamina_b12",
+        "weight": 2
+      },
+      {
+        "nutrient_id": "vitamina_d",
+        "weight": 2
+      },
+      {
+        "nutrient_id": "vitamina_a",
+        "weight": 1
+      },
+      {
+        "nutrient_id": "vitamina_b2",
+        "weight": 1
+      },
+      {
+        "nutrient_id": "vitamina_b3",
+        "weight": 1
+      }
     ]
   },
   "stats": {
-    "total_symptoms": 95,
+    "total_symptoms": 96,
     "total_nutrients": 31,
-    "symptoms_with_mappings": 95
+    "symptoms_with_mappings": 96
   }
 }
