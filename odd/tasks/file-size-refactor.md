@@ -31,7 +31,7 @@ y no por conteo de líneas.
 - T13 — `frontend/src/app/components/assessment/AssessmentWidget.tsx` (563) — refactor — done (bb5fc475)
 - T14 — `frontend/src/app/admin/CustomerScreening.tsx` (611) — refactor — done (431b031b)
 - T15 — `frontend/src/app/admin/AssessmentAdminPage.tsx` (828) — refactor — done (d9e51051)
-- T16 — `frontend/src/app/components/chat/ChatSession.tsx` (937) — refactor — pendiente
+- T16 — `frontend/src/app/components/chat/ChatSession.tsx` (937) — refactor — done (80cf1673, 578 líneas — NO cumple el umbral)
 - T17 — `frontend/src/app/admin/VideosPage.tsx` (1272) — refactor — pendiente
 
 ## Log
@@ -54,3 +54,4 @@ y no por conteo de líneas.
 - **L8i** — T13 cerrado en `bb5fc475`: 563→318. El worker detectó que el reset de "Nueva Evaluación" toca NUEVE setters y que dos (`setEmail`, `setEmailSent`) cruzan al footer con el estado de email: un `onReset` del widget los habría omitido, dejando el banner "Reporte enviado" pegado en una segunda evaluación. Resuelto componiendo ambos resets y pineado con test propio (RED verificado).
 - **L8j** — T14 cerrado en `431b031b`: 611→60 con tres secciones + constantes + hook. Cada sección se quedó con el estado que solo ella usa, en vez de recibir setters: un re-render del orquestador no puede resetear un formulario a medio llenar. Ids y literales byte-idénticos porque los tests renderizan la página transitivamente.
 - **L8k** — T15 cerrado en `d9e51051`: 828→179 con cuatro paneles. El worker detectó cinco contradicciones en mi mapa (listas y loaders no podían vivir en los paneles). Se eligió montaje permanente con prop `active` y `saving` compartido, que es la única variante sin cambio de comportamiento; por eso se acepta MappingsPanel con 8 props, waiver explícito. Página sin tests: se agregó test de humo con RED verificado y control de multiconjunto de llamadas `api.*` (13=13).
+- **L8l** — T16 cerrado en `80cf1673`: 937→578. **Única unidad que no alcanza las 400 líneas.** Las tres extracciones quitan 385; con imports y cableado de hooks queda en 578. Ninguna combinación dentro de las superficies baja de ahí, y la alternativa agresiva (sacar el render de 84 líneas y llevar el hook a 16 entradas) queda en 415-430: paga más y falla igual. Lo que resta es la máquina de fases y sus cinco handlers de ruteo; cortarlos fragmenta el bucle. Reportado, no forzado (S4).
