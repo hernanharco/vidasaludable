@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AssessmentWidget } from "../src/app/components/assessment/AssessmentWidget";
+import { AssessmentResultsFooter } from "../src/app/components/assessment/AssessmentResultsFooter";
 
 // Mock fetch
 const mockFetch = vi.fn();
@@ -273,5 +274,60 @@ describe("AssessmentWidget access-code-once", () => {
     expect(await screen.findByText("Evaluación de Deficiencias")).toBeInTheDocument();
     expect(screen.queryByText("Validar código")).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText("Ej: 7023369988")).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * The results footer owns the email state, so "Nueva Evaluación" has to clear
+ * it here as well as resetting the wizard. Without that, a second evaluation
+ * would render the stale "Reporte enviado a <old address>" banner and hide
+ * the email input, leaving the new report unsendable. Nothing else pins this
+ * path, so the test targets the footer directly.
+ */
+describe("AssessmentResultsFooter reset", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFetch.mockImplementation(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) }),
+    );
+  });
+
+  function renderFooter(onReset: () => void) {
+    const noop = () => {};
+    return render(
+      <AssessmentResultsFooter
+        phase="results"
+        setPhase={noop}
+        canStart={false}
+        currentStep={0}
+        setCurrentStep={noop}
+        totalSteps={1}
+        handleCalculate={noop}
+        savedId="test-uuid-123"
+        storedCustomerId={null}
+        onReset={onReset}
+      />,
+    );
+  }
+
+  it("clears the sent-email state so the next report can be sent", async () => {
+    const user = userEvent.setup();
+    const onReset = vi.fn();
+    renderFooter(onReset);
+
+    await user.type(
+      screen.getByPlaceholderText("Su email para recibir el reporte"),
+      "maria@example.com",
+    );
+    await user.click(screen.getByLabelText("Enviar reporte"));
+    await waitFor(() => {
+      expect(screen.getByText(/Reporte enviado a/)).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByText("Nueva Evaluación"));
+
+    expect(onReset).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Reporte enviado a/)).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Su email para recibir el reporte")).toBeInTheDocument();
   });
 });

@@ -1,18 +1,15 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { ClipboardCheck, X, ChevronRight, ChevronLeft, Check, Loader2, Mail, User, Calendar } from "lucide-react";
-import { toast } from "sonner";
-import { Button } from "../ui/button";
-import { Input } from "../ui/input";
+import { ClipboardCheck, X, Loader2 } from "lucide-react";
 import { Progress } from "../ui/progress";
 import { Dialog, DialogContent, DialogTitle, DialogClose } from "../ui/dialog";
-import { CheckCircle2 } from "lucide-react";
 
 import { AssessmentWelcome } from "./AssessmentWelcome";
 import { AssessmentSymptoms } from "./AssessmentSymptoms";
 import { AssessmentResults } from "./AssessmentResults";
+import { AssessmentResultsFooter } from "./AssessmentResultsFooter";
 import { AccessCodeGate } from "../AccessCodeGate";
-import { CitaAppointmentButton } from "../chat/CitaAppointmentButton";
 import { QuestionnaireData, CalculateResponse, AssessmentSaved, SYMPTOMS_PER_STEP } from "./types";
+import { persistReferrer, readStoredReferrer, readStoredCustomerId } from "./storage";
 
 /**
  * Prevention Assessment Widget — controlled wizard modal.
@@ -35,70 +32,6 @@ export interface AssessmentWidgetProps {
   /** Requested by the X button and the backdrop click. */
   onClose: () => void;
 }
-
-/**
- * Access-code-once: keys shared with the chat gate (ChatSession STORAGE).
- * Once a referrer has been validated in this browser, neither widget asks
- * again; the assessment still attaches `referrer_id` to its saves from here.
- */
-const REFERRER_STORAGE = { id: "vr_referrer_id", name: "vr_referrer_name" };
-
-/**
- * localStorage may be unavailable (opaque test origins, privacy modes) —
- * never crash the wizard over it: an unreadable store just means "ask the
- * code again" (read) or "the gate stays one-time-less" (write).
- */
-function readStoredReferrer(): { id: number; name: string | null } | null {
-  try {
-    const raw = window.localStorage?.getItem(REFERRER_STORAGE.id);
-    if (raw == null) return null;
-    const id = Number(raw);
-    if (!Number.isFinite(id)) return null;
-    return { id, name: window.localStorage?.getItem(REFERRER_STORAGE.name) ?? null };
-  } catch {
-    return null;
-  }
-}
-
-function persistReferrer(id: number, name: string): void {
-  try {
-    window.localStorage?.setItem(REFERRER_STORAGE.id, String(id));
-    window.localStorage?.setItem(REFERRER_STORAGE.name, name);
-  } catch {
-    // Degrades to asking the code again on the next visit — never blocks.
-  }
-}
-
-/**
- * T6c — stored chat identity for the results CTA. Same read contract as
- * ChatSession's `readStoredNumber` (positive integer): a missing or corrupt
- * `vr_customer_id` degrades to the no-identity branch (link to the landing
- * booking form), never to a broken dialog.
- */
-function readStoredCustomerId(): number | null {
-  try {
-    const raw = window.localStorage?.getItem("vr_customer_id");
-    if (raw == null) return null;
-    const n = Number(raw);
-    return Number.isInteger(n) && n > 0 ? n : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The server's `{error}` string from a failed reply, or null when absent (ChatSession copy). */
-async function readServerError(res: Response): Promise<string | null> {
-  try {
-    const data = (await res.json()) as { error?: unknown };
-    return typeof data?.error === "string" && data.error !== "" ? data.error : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Transport-failure copy for the T6c appointment POST (ChatSession copy, identical). */
-const CONNECTION_ERROR =
-  "No pudimos conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.";
 
 export function AssessmentWidget({ open, onClose }: AssessmentWidgetProps) {
   const [phase, setPhase] = useState<"access_code" | "loading" | "welcome" | "symptoms" | "calculating" | "results">("access_code");
@@ -126,9 +59,6 @@ export function AssessmentWidget({ open, onClose }: AssessmentWidgetProps) {
   const [results, setResults] = useState<CalculateResponse | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [expandedNutrient, setExpandedNutrient] = useState<string | null>(null);
-  const [email, setEmail] = useState("");
-  const [emailSending, setEmailSending] = useState(false);
-  const [emailSent, setEmailSent] = useState(false);
 
   // Load questionnaire after access code validation
   const loadQuestionnaire = useCallback(() => {
@@ -229,62 +159,15 @@ export function AssessmentWidget({ open, onClose }: AssessmentWidgetProps) {
   // Can proceed from welcome?
   const canStart = patientName.trim().length > 0 && patientSex !== "" && patientAge !== "";
 
-  // Send email
-  const handleSendEmail = useCallback(async () => {
-    if (!savedId || !email.includes("@")) return;
-    setEmailSending(true);
-    try {
-      const res = await fetch(`/api/assessment/${savedId}/email`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-      if (res.ok) setEmailSent(true);
-    } catch {
-      // ignore
-    } finally {
-      setEmailSending(false);
-    }
-  }, [savedId, email]);
-
-  /**
-   * T6c — appointment POST behind the results CTA: same endpoint, payload
-   * ({customer_id, reason}) and toast copy as ChatSession's lifted `[CITA]`
-   * handler (chat behavior untouched). The wizard owns its own fetches, so
-   * the request lives here with a fresh identity read at click time.
-   * Resolves true on 2xx — the card flips to its confirmed state.
-   */
-  const handleRequestAppointment = useCallback(async (reason: string): Promise<boolean> => {
-    const customerId = readStoredCustomerId();
-    if (customerId == null) return false;
-    try {
-      const res = await fetch("/api/assistant/appointments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customer_id: customerId, reason }),
-      });
-      if (res.ok) {
-        toast.success("Solicitud de cita enviada");
-        return true;
-      }
-      if (res.status === 404) {
-        toast.error(
-          "No encontramos tu registro. Inicia una conversación nueva e inténtalo de nuevo.",
-        );
-        return false;
-      }
-      const serverError = await readServerError(res);
-      toast.error(
-        serverError
-          ? `No se pudo enviar la solicitud. (${serverError})`
-          : "No se pudo enviar la solicitud. Inténtalo de nuevo.",
-      );
-      return false;
-    } catch {
-      toast.error(CONNECTION_ERROR);
-      return false;
-    }
-  }, []);
+  const handleReset = () => {
+    setPhase("access_code");
+    setReferrerId(null);
+    setReferrerName(null);
+    setCurrentStep(0);
+    setResponses(new Map());
+    setResults(null);
+    setSavedId(null);
+  };
 
   // T6c — discovery: with a stored chat identity the results CTA reuses the
   // chat's appointment dialog; without one it links to /#booking (the landing
@@ -417,146 +300,18 @@ export function AssessmentWidget({ open, onClose }: AssessmentWidgetProps) {
             </div>
 
             {/* Footer */}
-            <div className="px-6 py-4 border-t bg-stone-50 shrink-0">
-              {phase === "welcome" && (
-                <Button
-                  onClick={() => setPhase("symptoms")}
-                  disabled={!canStart}
-                  className="w-full bg-emerald-600 hover:bg-emerald-700"
-                >
-                  Comenzar Evaluación
-                  <ChevronRight size={16} className="ml-2" />
-                </Button>
-              )}
-
-              {phase === "symptoms" && (
-                <div className="flex gap-2">
-                  {currentStep > 0 && (
-                    <Button
-                      variant="outline"
-                      onClick={() => setCurrentStep((s) => s - 1)}
-                      className="flex-1"
-                    >
-                      <ChevronLeft size={16} className="mr-2" />
-                      Anterior
-                    </Button>
-                  )}
-                  {currentStep < totalSteps - 1 ? (
-                    <Button
-                      onClick={() => setCurrentStep((s) => s + 1)}
-                      className="flex-1 bg-emerald-600 hover:bg-emerald-700"
-                    >
-                      Siguiente
-                      <ChevronRight size={16} className="ml-2" />
-                    </Button>
-                  ) : (
-                    <Button
-                      onClick={handleCalculate}
-                      className="flex-1 bg-emerald-600 hover:bg-emerald-700"
-                    >
-                      <Check size={16} className="mr-2" />
-                      Ver Resultados
-                    </Button>
-                  )}
-                </div>
-              )}
-
-              {phase === "results" && (
-                <div className="space-y-3">
-                  {savedId && !emailSent && (
-                    <div className="flex gap-2">
-                      <Input
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="Su email para recibir el reporte"
-                        aria-label="Su email para recibir el reporte"
-                        className="flex-1"
-                      />
-                      <Button
-                        onClick={handleSendEmail}
-                        disabled={emailSending || !email.includes("@")}
-                        variant="outline"
-                        size="sm"
-                        aria-label={emailSending ? "Enviando reporte" : "Enviar reporte"}
-                      >
-                        {emailSending ? (
-                          <Loader2 className="animate-spin" size={14} />
-                        ) : (
-                          <Mail size={14} />
-                        )}
-                      </Button>
-                    </div>
-                  )}
-                  {emailSent && (
-                    <div className="flex items-center gap-2 text-sm text-emerald-600">
-                      <CheckCircle2 size={14} />
-                      <span>Reporte enviado a {email}</span>
-                    </div>
-                  )}
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setPhase("access_code");
-                        setReferrerId(null);
-                        setReferrerName(null);
-                        setCurrentStep(0);
-                        setResponses(new Map());
-                        setResults(null);
-                        setSavedId(null);
-                        setEmail("");
-                        setEmailSent(false);
-                      }}
-                      className="flex-1"
-                    >
-                      Nueva Evaluación
-                    </Button>
-                    {savedId && (
-                      <Button
-                        variant="outline"
-                        onClick={() => window.open(`/api/assessment/${savedId}/pdf`, "_blank")}
-                        className="flex-1"
-                      >
-                        PDF
-                      </Button>
-                    )}
-                  </div>
-                  {/* T6c — discovery channel: the in-person body-composition
-                      screening, next to the PDF/email actions. With a stored
-                      chat identity the CTA opens the chat's OWN appointment
-                      dialog (shared CitaAppointmentButton → POST
-                      /assistant/appointments); without one it links to the
-                      landing booking form (T6a added the tamizaje motive).
-                      The assessment dialog STAYS open behind the nested cita
-                      dialog — cancelling returns to these results with no
-                      state loss. */}
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium text-stone-700">
-                      ¿Querés medir tu composición corporal en persona?
-                    </p>
-                    {storedCustomerId != null ? (
-                      <CitaAppointmentButton onRequestAppointment={handleRequestAppointment} />
-                    ) : (
-                      <a
-                        href="/#booking"
-                        className="mt-1 w-full flex items-center gap-3 rounded-xl border border-emerald-600 bg-emerald-50 px-3 py-2.5 text-left transition-colors hover:bg-emerald-100 focus:outline-none focus:ring-2 focus:ring-emerald-600/40"
-                      >
-                        <Calendar className="w-5 h-5 shrink-0 text-emerald-700" aria-hidden="true" />
-                        <span className="flex flex-col">
-                          <span className="text-sm font-semibold text-emerald-800">
-                            Solicitar cita para tamizaje
-                          </span>
-                          <span className="text-xs text-emerald-700">
-                            Agenda presencial con un especialista
-                          </span>
-                        </span>
-                      </a>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            <AssessmentResultsFooter
+              phase={phase}
+              setPhase={setPhase}
+              canStart={canStart}
+              currentStep={currentStep}
+              setCurrentStep={setCurrentStep}
+              totalSteps={totalSteps}
+              handleCalculate={handleCalculate}
+              savedId={savedId}
+              storedCustomerId={storedCustomerId}
+              onReset={handleReset}
+            />
       </DialogContent>
     </Dialog>
   );
