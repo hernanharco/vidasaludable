@@ -29,7 +29,7 @@ y no por conteo de líneas.
 - T11 — `frontend/src/app/admin/ReferrersPage.tsx` (497) — refactor — done (dbfd03eb)
 - T12 — `frontend/src/app/components/chat/ChatIntake.tsx` (474) — refactor — done (f8393cc6)
 - T13 — `frontend/src/app/components/assessment/AssessmentWidget.tsx` (563) — refactor — done (bb5fc475)
-- T14 — `frontend/src/app/admin/CustomerScreening.tsx` (611) — refactor — pendiente
+- T14 — `frontend/src/app/admin/CustomerScreening.tsx` (611) — refactor — done (431b031b)
 - T15 — `frontend/src/app/admin/AssessmentAdminPage.tsx` (828) — refactor — pendiente
 - T16 — `frontend/src/app/components/chat/ChatSession.tsx` (937) — refactor — pendiente
 - T17 — `frontend/src/app/admin/VideosPage.tsx` (1272) — refactor — pendiente
@@ -52,3 +52,4 @@ y no por conteo de líneas.
 - **L8g** — T11 cerrado en `dbfd03eb`: 497→336 con hook + formulario + sub-tabla. `columns` (11 props) y las tarjetas móviles (8 props) quedaron en la página por no ser costuras reales. Se detectó y corrigió una regresión de comportamiento (el formulario perdía lo escrito al cancelar y reabrir): ahora queda montado y devuelve `null`, con test que la pina y RED verificado contra la versión rota.
 - **L8h** — T12 cerrado en `f8393cc6`: 474→101 con cuatro capas. El worker detectó una contradicción real en mis instrucciones (el banner de error vive dentro del paso 6, pero yo había pedido a la vez moverlo con el bloque y dejarlo en la pantalla). Resuelto con prop `error` y movimiento verbatim. Mi cifra de 24 tests era errónea: son 22.
 - **L8i** — T13 cerrado en `bb5fc475`: 563→318. El worker detectó que el reset de "Nueva Evaluación" toca NUEVE setters y que dos (`setEmail`, `setEmailSent`) cruzan al footer con el estado de email: un `onReset` del widget los habría omitido, dejando el banner "Reporte enviado" pegado en una segunda evaluación. Resuelto componiendo ambos resets y pineado con test propio (RED verificado).
+- **L8j** — T14 cerrado en `431b031b`: 611→60 con tres secciones + constantes + hook. Cada sección se quedó con el estado que solo ella usa, en vez de recibir setters: un re-render del orquestador no puede resetear un formulario a medio llenar. Ids y literales byte-idénticos porque los tests renderizan la página transitivamente.
