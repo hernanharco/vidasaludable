@@ -17,7 +17,7 @@ y no por conteo de líneas.
 ## Tasks
 
 - T1 — `backend/src/agent/prompt.ts` (584) — refactor — done (c6d9c970)
-- T2 — `backend/src/services/videoService.ts` (586) — refactor — pendiente
+- T2 — `backend/src/services/videoService.ts` (586) — refactor — done (74e25ba7)
 - T3 — `backend/src/tools/parsers.ts` (459) — refactor — pendiente
 - T4 — `backend/src/tools/media.ts` (475) — refactor — pendiente
 - T5 — `backend/src/routes/adminAssessment.ts` (413) — refactor — pendiente
@@ -40,3 +40,4 @@ y no por conteo de líneas.
 - **L2** — Medición inicial (2026, sesión actual): 21 archivos superan 400 líneas, 13.282 líneas en total. Descontando los 3 que S5 excluye, quedan 18 archivos y 11.393 líneas. Orden propuesto y aceptado con «arrancar» (S2).
 - **L3** — Aclaración de criterio registrada antes de escribir código: 400 líneas es un umbral de carga de revisión, no una métrica de calidad; ver S4.
 - **L4** — T1 cerrado en `c6d9c970`: la sha se registra en un commit de bookkeeping porque escribirla desde el propio commit la dejaría apuntando a un sha que el amend invalida.
+- **L5** — T2 cerrado en `74e25ba7`: se partió por costura de tabla (videos vs segmentos) y se separó el parseo de campos de producto para bajar de 400 sin forzar; lecturas y escrituras de segmentos quedaron juntas porque comparten cuatro helpers.
