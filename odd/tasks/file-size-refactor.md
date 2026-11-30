@@ -33,6 +33,7 @@ y no por conteo de líneas.
 - T15 — `frontend/src/app/admin/AssessmentAdminPage.tsx` (828) — refactor — done (d9e51051)
 - T16 — `frontend/src/app/components/chat/ChatSession.tsx` (937) — refactor — done (80cf1673, 578 líneas — NO cumple el umbral)
 - T17 — `frontend/src/app/admin/VideosPage.tsx` (1272) — refactor — done (ed6b03e6)
+- T18 — `backend/src/tools/videoPipeline.ts` (597) — refactor — pendiente (omitido del plan inicial por error de conteo: 21 archivos − 3 excluidos = 18, pero sólo se listaron 17)
 
 ## Log
 
@@ -56,3 +57,4 @@ y no por conteo de líneas.
 - **L8k** — T15 cerrado en `d9e51051`: 828→179 con cuatro paneles. El worker detectó cinco contradicciones en mi mapa (listas y loaders no podían vivir en los paneles). Se eligió montaje permanente con prop `active` y `saving` compartido, que es la única variante sin cambio de comportamiento; por eso se acepta MappingsPanel con 8 props, waiver explícito. Página sin tests: se agregó test de humo con RED verificado y control de multiconjunto de llamadas `api.*` (13=13).
 - **L8l** — T16 cerrado en `80cf1673`: 937→578. **Única unidad que no alcanza las 400 líneas.** Las tres extracciones quitan 385; con imports y cableado de hooks queda en 578. Ninguna combinación dentro de las superficies baja de ahí, y la alternativa agresiva (sacar el render de 84 líneas y llevar el hook a 16 entradas) queda en 415-430: paga más y falla igual. Lo que resta es la máquina de fases y sus cinco handlers de ruteo; cortarlos fragmenta el bucle. Reportado, no forzado (S4).
 - **L8m** — T17 cerrado en `ed6b03e6`: 1272→329 con 8 archivos, todos bajo 400. Inventario de llamadas `api.*` 12=12. Único código nuevo de toda la feature: el diálogo de transcripción limpia su estado en un efecto sobre `video` en vez de que `openTranscriptDialog` lo hiciera sincrónicamente; mismo estado final, diferencia de un frame en un caso raro. **Feature completa.**
+- **L8n** — Corrección: el plan inicial declaró 18 archivos en prosa pero listó sólo 17 tareas. `backend/src/tools/videoPipeline.ts` (597 líneas) quedó fuera y recién lo expuso el control final de "archivos que aún superan 400". Se agrega como T18.
