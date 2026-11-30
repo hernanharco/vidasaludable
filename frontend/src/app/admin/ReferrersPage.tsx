@@ -1,70 +1,44 @@
-import React, { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
-import { toast } from "sonner";
 import { api, type ReferrerWithStats } from "./api";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { DataTable, type DataTableColumn } from "./DataTable";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
+import { useReferrers } from "./referrers/useReferrers";
+import { NewReferrerForm } from "./referrers/NewReferrerForm";
+import { renderExpandedRow } from "./referrers/ReferrerCustomersTable";
 
 /**
  * CRM Referrers page — CRUD for access codes + stats.
  */
 
 export function ReferrersPage() {
-  const [referrers, setReferrers] = useState<ReferrerWithStats[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [expandedId, setExpandedId] = useState<number | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editPhone, setEditPhone] = useState("");
-  const [editEmail, setEditEmail] = useState("");
+  const {
+    referrers, loading, error, loadReferrers,
+    expandedId, setExpandedId,
+    confirmDeleteId, setConfirmDeleteId,
+    editingId, setEditingId, editName, setEditName, editPhone, setEditPhone, editEmail, setEditEmail,
+    handleToggle, handleDelete, startEdit, handleSaveEdit,
+  } = useReferrers();
 
   // New referrer form
   const [showForm, setShowForm] = useState(false);
-  const [newCode, setNewCode] = useState("");
-  const [newName, setNewName] = useState("");
-  const [newPhone, setNewPhone] = useState("");
-  const [newEmail, setNewEmail] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const loadReferrers = async () => {
-    try {
-      setLoading(true);
-      const data = await api.listReferrers();
-      setReferrers(data.referrers);
-      setError(null);
-    } catch (e: any) {
-      setError(e.message ?? "Error loading referrers");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadReferrers();
-  }, []);
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCode.trim() || !newName.trim()) return;
+  const handleCreate = async (values: { code: string; name: string; phone: string; email: string }) => {
+    if (!values.code.trim() || !values.name.trim()) return;
 
     setSaving(true);
     setSaveError(null);
     try {
       await api.createReferrer({
-        code: newCode.trim(),
-        name: newName.trim(),
-        phone: newPhone.trim() || undefined,
-        email: newEmail.trim() || undefined,
+        code: values.code.trim(),
+        name: values.name.trim(),
+        phone: values.phone.trim() || undefined,
+        email: values.email.trim() || undefined,
       });
-      setNewCode("");
-      setNewName("");
-      setNewPhone("");
-      setNewEmail("");
       setShowForm(false);
       await loadReferrers();
     } catch (e: any) {
@@ -73,86 +47,6 @@ export function ReferrersPage() {
       setSaving(false);
     }
   };
-
-  const handleToggle = async (id: number, currentActive: number) => {
-    try {
-      await api.updateReferrer(id, { active: currentActive ? 0 : 1 });
-      await loadReferrers();
-    } catch (e: any) {
-      setError(e.message ?? "Error toggling referrer");
-    }
-  };
-
-  const handleDelete = async (id: number) => {
-    try {
-      await api.deleteReferrer(id);
-      await loadReferrers();
-      toast.success("Referente desactivado");
-    } catch (e: any) {
-      setError(e.message ?? "Error deleting referrer");
-    }
-  };
-
-  const startEdit = (r: ReferrerWithStats) => {
-    setEditingId(r.id);
-    setEditName(r.name);
-    setEditPhone(r.phone ?? "");
-    setEditEmail(r.email ?? "");
-  };
-
-  const handleSaveEdit = async (id: number) => {
-    if (!editName.trim()) return;
-    try {
-      await api.updateReferrer(id, {
-        name: editName.trim(),
-        phone: editPhone.trim() || null,
-        email: editEmail.trim() || null,
-      });
-      setEditingId(null);
-      await loadReferrers();
-    } catch (e: any) {
-      setError(e.message ?? "Error updating referrer");
-    }
-  };
-
-  type ReferrerCustomer = ReferrerWithStats["customers"][number];
-
-  // Nested expanded table: customers of one referrer. Kept non-sortable to
-  // preserve its minimal inline look.
-  const nestedColumns: DataTableColumn<ReferrerCustomer>[] = [
-    { key: "name", header: "Nombre", render: (cu) => cu.name },
-    {
-      key: "email",
-      header: "Email",
-      cellClassName: "text-stone-500",
-      render: (cu) => cu.email,
-    },
-    {
-      key: "phone",
-      header: "Teléfono",
-      cellClassName: "text-stone-500",
-      render: (cu) => cu.phone,
-    },
-    {
-      key: "registered",
-      header: "Registrado",
-      cellClassName: "text-stone-500",
-      render: (cu) => new Date(cu.registeredAt).toLocaleDateString(),
-    },
-    {
-      key: "ficha",
-      header: "Acciones",
-      align: "right",
-      render: (cu) => (
-        <Link
-          to={`/admin/customers/${cu.id}`}
-          className="text-xs text-emerald-700 hover:text-emerald-900 hover:underline"
-        >
-          Ver ficha
-        </Link>
-      ),
-    },
-  ];
 
   const columns: DataTableColumn<ReferrerWithStats>[] = [
     {
@@ -294,53 +188,12 @@ export function ReferrersPage() {
         </Button>
       </div>
 
-      {showForm && (
-        <form onSubmit={handleCreate} className="bg-white rounded-xl border border-stone-200 p-4 space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <label className="text-xs text-stone-600">
-              Código de acceso *
-              <Input
-                value={newCode}
-                onChange={(e) => setNewCode(e.target.value)}
-                placeholder="Ej: 7023369988"
-                required
-              />
-            </label>
-            <label className="text-xs text-stone-600">
-              Nombre completo *
-              <Input
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="Ej: Hernan Arango"
-                required
-              />
-            </label>
-            <label className="text-xs text-stone-600">
-              Teléfono (opcional)
-              <Input
-                value={newPhone}
-                onChange={(e) => setNewPhone(e.target.value)}
-                placeholder="Teléfono"
-              />
-            </label>
-            <label className="text-xs text-stone-600">
-              Email (opcional)
-              <Input
-                type="email"
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                placeholder="correo@ejemplo.com"
-              />
-            </label>
-          </div>
-          {saveError && (
-            <p className="text-xs text-red-600">{saveError}</p>
-          )}
-          <Button type="submit" disabled={saving} className="bg-emerald-600 hover:bg-emerald-700">
-            {saving ? "Guardando..." : "Crear Referente"}
-          </Button>
-        </form>
-      )}
+      <NewReferrerForm
+        open={showForm}
+        onSubmit={handleCreate}
+        saving={saving}
+        saveError={saveError}
+      />
 
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
@@ -370,21 +223,7 @@ export function ReferrersPage() {
             searchText={(r) => `${r.name} ${r.code} ${r.phone ?? ""} ${r.email ?? ""}`}
             containerClassName="bg-white rounded-xl border border-stone-200"
             tableClassName="min-w-[720px]"
-            renderExpandedRow={(r) =>
-              r.customers.length === 0 ? (
-                <p className="text-xs text-stone-500">Sin clientes asociados.</p>
-              ) : (
-                <DataTable
-                  columns={nestedColumns}
-                  rows={r.customers}
-                  getRowKey={(cu) => String(cu.id)}
-                  emptyMessage="Sin clientes asociados."
-                  tableClassName="min-w-[720px] text-xs"
-                  thClassName="px-0 py-1 font-normal text-stone-500"
-                  tdClassName="px-0 py-1"
-                />
-              )
-            }
+            renderExpandedRow={renderExpandedRow}
           />
         </div>
 

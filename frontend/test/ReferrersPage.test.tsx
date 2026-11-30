@@ -79,4 +79,21 @@ describe("ReferrersPage (ver ficha del cliente)", () => {
       expect(link).toHaveAttribute("href", "/admin/customers/3");
     }
   });
+
+  // Pins the behaviour the page had before the form was extracted: cancelling
+  // and reopening must NOT discard what was already typed. The extracted form
+  // stays mounted while closed for exactly this reason.
+  it("keeps the typed fields when the form is cancelled and reopened", async () => {
+    renderPage();
+    await screen.findByText("Cliente Ficha");
+
+    await userEvent.click(screen.getByRole("button", { name: "+ Nuevo Referente" }));
+    await userEvent.type(screen.getByPlaceholderText("Ej: 7023369988"), "7023369988");
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByPlaceholderText("Ej: 7023369988")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "+ Nuevo Referente" }));
+    expect(screen.getByPlaceholderText("Ej: 7023369988")).toHaveValue("7023369988");
+  });
 });
