@@ -24,7 +24,7 @@ y no por conteo de líneas.
 - T6 — `backend/src/routes/assistant.ts` (528) — refactor — done (081302e7)
 - T7 — `backend/src/db/migrate.ts` (426) — refactor — done (cdd822b9)
 - T8 — `backend/src/routes/admin.ts` (1153) — refactor — done (b49014c2)
-- T9 — `frontend/src/app/admin/api.ts` (589) — refactor — pendiente
+- T9 — `frontend/src/app/admin/api.ts` (589) — refactor — done (3f2aab15)
 - T10 — `frontend/src/app/admin/DataTable.tsx` (401) — refactor — pendiente
 - T11 — `frontend/src/app/admin/ReferrersPage.tsx` (497) — refactor — pendiente
 - T12 — `frontend/src/app/components/chat/ChatIntake.tsx` (474) — refactor — pendiente
@@ -47,3 +47,4 @@ y no por conteo de líneas.
 - **L8b** — T7 cerrado en `cdd822b9`: extracción mínima y conservadora. Solo se movió la constante `DDL` (308 líneas estáticas); el runner quedó entero porque sus pasos son orden-dependientes con riesgo de pérdida silenciosa de datos (ALTER→backfill→DROP) y sus `try/catch` enmascaran errores de orden. Mover una constante de módulo no puede reordenar la ejecución.
 - **L8c** — T6 cerrado en `081302e7`: costura por dominio de ruta, no por etapa del pipeline. `/ask` quedó entero y byte-idéntico porque sus etapas comparten seis locales. Servicios construidos una sola vez en `assistantServices.ts` para preservar el único call site de Gemini que los tests stubbean. Se acepta un ciclo type-only documentado.
 - **L8d** — T8 cerrado en `b49014c2`: 34 rutas (mi cifra previa de 32 era un error de conteo, corregido por el worker) repartidas en 10 archivos, máx 257. Control decisivo: inventario de rutas **ordenado** (34 = 34, misma secuencia), porque 13 de las 34 rutas no tienen test y un reordenamiento que sombree una ruta literal no lo detectaría ni la suite ni un diff de conjuntos.
+- **L8e** — T9 cerrado en `3f2aab15`: el primer archivo de frontend. Costura por capa tipo/runtime, no por recurso: 324 líneas de tipos contra 219 de endpoints, y ningún subgrupo de endpoints supera 52 líneas. `request` queda única (un solo `fetch(` y un solo `/api/admin`). Superficie 37 = 37 resuelta a través de los re-exports.
