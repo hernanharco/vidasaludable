@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { DEFAULT_COUNTRY_CODE, formatPhone } from "../../lib/countryCodes";
 
 import { ChatHeader } from "./ChatHeader";
@@ -8,8 +7,20 @@ import { ConversationSidebar } from "./ConversationSidebar";
 import { ChatInput } from "./ChatInput";
 import { RegistrationGate } from "./RegistrationGate";
 import { AccessCodeGate } from "../AccessCodeGate";
-import { ConsentInfo, IntakeProfile, Phase, ProductCardInfo, VideoCardInfo } from "./types";
+import { ConsentInfo, IntakeProfile, Phase } from "./types";
 import { ChatIntake } from "./ChatIntake";
+import {
+  EMPTY_PROFILE,
+  GREETING,
+  STORAGE,
+  buildIntakeGreeting,
+  fetchProfileExists,
+  parseOptionalNumber,
+  readStoredConsentVersion,
+  readStoredNumber,
+} from "./chatSessionShared";
+import { useChatCatalogs } from "./useChatCatalogs";
+import { useChatTurns } from "./useChatTurns";
 
 /**
  * Preventive vitamin recommender — real client.
@@ -38,137 +49,6 @@ interface ChatSessionProps {
   /** Closes the host surface — wired by ChatPage to navigate back to the landing. */
   onClose?: () => void;
 }
-
-const GREETING = "¡Hola! ¿En qué te puedo ayudar hoy con tu bienestar?";
-
-/**
- * S5 (odd/tasks/chat-intake-ux.md) — the first agent message once the
- * questionnaire is finished. A fixed, profile-aware opener written by the
- * frontend (no `/assistant/ask` round-trip, so it cannot fail or stall) that
- * asks which ailments the customer wants to talk about, in a friendly and
- * plain tone.
- */
-function buildIntakeGreeting(profile: IntakeProfile): string {
-  const facts: string[] = [];
-  const age = profile.age.trim();
-  if (age !== "") facts.push(`${age} años`);
-  const goals = profile.goal.split(",").map((goal) => goal.trim()).filter(Boolean);
-  if (goals.length > 0) {
-    facts.push(`${goals.length > 1 ? "objetivos" : "objetivo"} ${goals.join(", ")}`);
-  }
-  const detail = facts.length > 0 ? ` (${facts.join(" · ")})` : "";
-  const base = `¡Hola! Ya guardé tu ficha inicial${detail}. `;
-  if (profile.openNote.trim() !== "") {
-    // With a note the hand-off is conversational: the greeting stays short,
-    // the note is appended as the customer's first message and the agent
-    // replies through /assistant/ask (see handleIntakeComplete).
-    return base + "Gracias por contarme tu preocupación; la tengo en cuenta.";
-  }
-  return (
-    base +
-    "¿Qué dolencias o molestias te gustaría conversar conmigo? " +
-    "Cuéntamelo con tus palabras y arrancamos."
-  );
-}
-
-const EMPTY_PROFILE: IntakeProfile = {
-  sex: "",
-  age: "",
-  goal: "",
-  diet: "",
-  activity: "",
-  sleep: "",
-  stress: "",
-  openNote: "",
-  // intake-health-data — optional body data + health block (S1/S3/S4).
-  weight: "",
-  height: "",
-  conditions: "",
-  allergies: "",
-};
-
-/**
- * Asks the server whether the customer already has an intake profile.
- * Returns `true` (profile exists), `false` (server explicitly answered
- * `{profile: null}`) or `null` when the answer is unknown (network error or
- * unexpected status).
- */
-async function fetchProfileExists(customerId: number): Promise<boolean | null> {
-  try {
-    const res = await fetch(`/api/assistant/profile?customer_id=${customerId}`);
-    if (!res.ok) return null;
-    const data = (await res.json()) as { profile?: unknown };
-    return data.profile != null;
-  } catch {
-    return null;
-  }
-}
-
-const STORAGE = {
-  customerId: "vr_customer_id",
-  conversationId: "vr_conversation_id",
-  // Validated access code — written once at gate validation so later visits
-  // skip the gate (access-code-once).
-  referrerId: "vr_referrer_id",
-  referrerName: "vr_referrer_name",
-};
-
-function readStoredNumber(key: string): number | null {
-  const raw = window.localStorage.getItem(key);
-  if (!raw) return null;
-  const n = Number(raw);
-  return Number.isInteger(n) && n > 0 ? n : null;
-}
-
-/**
- * intake-health-data S1 — the optional weight/height strings become wire
- * numbers ("1,70" → 1.7). Empty or unparseable → null (the backend treats a
- * null as "unanswered" and keeps any previous value on upsert).
- */
-function parseOptionalNumber(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (trimmed === "") return null;
-  const n = Number(trimmed.replace(",", "."));
-  return Number.isFinite(n) ? n : null;
-}
-
-function readStoredConsentVersion(): number | null {
-  const raw = window.localStorage.getItem("vr_consent_version");
-  if (!raw) return null;
-  const n = Number(raw);
-  return Number.isInteger(n) ? n : null;
-}
-
-/** T4 tamizaje — today's LOCAL date as YYYY-MM-DD (the `taken_at` wire shape). */
-function todayIsoDate(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-/** The server's `{error}` string from a failed reply, or null when absent. */
-async function readServerError(res: Response): Promise<string | null> {
-  try {
-    const data = (await res.json()) as { error?: unknown };
-    return typeof data?.error === "string" && data.error !== "" ? data.error : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * T4 tamizaje — image upload failure copy. Surfaces the server's OWN message
- * (413 size / 500 not configured / 502 upload failed) inside a Spanish
- * apology — the Booking `submitErrorMessage` precedent (T3).
- */
-function uploadErrorMessage(serverError: string | null): string {
-  if (serverError) return `No se pudo guardar la imagen. (${serverError})`;
-  return "No se pudo guardar la imagen. Inténtalo de nuevo en unos segundos.";
-}
-
-/** Transport-failure copy shared by the two T4 chat POSTs. */
-const CONNECTION_ERROR =
-  "No pudimos conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.";
 
 export function ChatSession({ onOpenAssessment, onClose }: ChatSessionProps) {
   const [phase, setPhase] = useState<Phase>("boot");
@@ -203,11 +83,6 @@ export function ChatSession({ onOpenAssessment, onClose }: ChatSessionProps) {
   const consentedVersion = useRef<number | null>(readStoredConsentVersion());
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [inputValue, setInputValue] = useState("");
-  const [sending, setSending] = useState(false);
-  // T4 tamizaje — an image upload is in flight: ChatInput disables the
-  // attach button while this is true (pending state).
-  const [uploadingImage, setUploadingImage] = useState(false);
 
   // multi-conversation T2 (S1/S3) — the ChatHeader menu panel. Open only in
   // the chat phase (gates/intake have nothing to list).
@@ -219,101 +94,9 @@ export function ChatSession({ onOpenAssessment, onClose }: ChatSessionProps) {
   // T3 chat-intake — the 5-step questionnaire answers (client-side shape).
   const [profile, setProfile] = useState<IntakeProfile>(EMPTY_PROFILE);
 
-  // ENABLED video segments for `[VIDEO:<id>]` cards — fetched once the
-  // access-code gate is cleared (see the catalog effect below).
-  const [videos, setVideos] = useState<Map<number, VideoCardInfo>>(() => new Map());
-
-  // T6 — Catalog products for `[REF]` citations — same deferred load as the
-  // videos. Best-effort contract unchanged: failure → empty map, never blocks chat.
-  const [products, setProducts] = useState<Map<string, ProductCardInfo>>(() => new Map());
+  const { videos, products } = useChatCatalogs({ enabled: phase === "chat" });
 
   const scrollRef = useRef<HTMLDivElement>(null);
-
-  // T1/S2d — resolve the persisted `[VIDEO:<id>]` markers in assistant replies
-  // (live and reloaded history) into clickable cards. Deferred until
-  // `phase === "chat"`: a visit that never clears the access-code gate must not
-  // pay for this request. Best-effort only — a failure here must never block
-  // consent, gates, or chat.
-  useEffect(() => {
-    if (phase !== "chat") return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/assistant/videos");
-        if (!res.ok) return;
-        const data = (await res.json()) as { videos?: unknown };
-        const list = Array.isArray(data?.videos) ? data.videos : [];
-        const map = new Map<number, VideoCardInfo>();
-        for (const item of list) {
-          if (item == null || typeof item !== "object") continue;
-          const v = item as Partial<VideoCardInfo>;
-          if (typeof v.id !== "number" || typeof v.title !== "string" || typeof v.url !== "string") {
-            continue;
-          }
-          map.set(v.id, {
-            id: v.id,
-            title: v.title,
-            condition: typeof v.condition === "string" ? v.condition : null,
-            summary: typeof v.summary === "string" ? v.summary : "",
-            url: v.url,
-            speaker: typeof v.speaker === "string" ? v.speaker : "",
-            // T4 Phase A: optional raw seconds (numbers only; the card
-            // formats them to mm:ss; absent times → no chip, no crash).
-            ...(typeof v.startS === "number" ? { startS: v.startS } : {}),
-            ...(typeof v.endS === "number" ? { endS: v.endS } : {}),
-          });
-        }
-        if (!cancelled) setVideos(map);
-      } catch {
-        // Video cards are best-effort; chat keeps working without them
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [phase]);
-
-  // T1/S2d — resolve the `[REF]` citations in agent replies into ProductCards,
-  // deferred to `phase === "chat"` for the same reason as the videos.
-  // Best-effort only — a failure here must never block consent, gates, or chat.
-  useEffect(() => {
-    if (phase !== "chat") return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/assistant/products");
-        if (!res.ok) return;
-        const data = (await res.json()) as { products?: unknown };
-        const list = Array.isArray(data?.products) ? data.products : [];
-        const map = new Map<string, ProductCardInfo>();
-        for (const item of list) {
-          if (item == null || typeof item !== "object") continue;
-          const p = item as Partial<ProductCardInfo>;
-          if (
-            typeof p.reference !== "string" ||
-            typeof p.name !== "string" ||
-            typeof p.price !== "number"
-          ) {
-            continue;
-          }
-          map.set(p.reference, {
-            reference: p.reference,
-            name: p.name,
-            price: p.price,
-            category: typeof p.category === "string" ? p.category : "",
-            benefits: typeof p.benefits === "string" ? p.benefits : "",
-            disclaimer: typeof p.disclaimer === "string" ? p.disclaimer : "",
-          });
-        }
-        if (!cancelled) setProducts(map);
-      } catch {
-        // Product cards are best-effort; chat keeps working without them
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [phase]);
 
   const fetchConsent = useCallback(async (): Promise<ConsentInfo | null> => {
     try {
@@ -392,14 +175,6 @@ export function ChatSession({ onOpenAssessment, onClose }: ChatSessionProps) {
     setPhase("access_code");
   }, [phase]);
 
-  const scrollToBottom = useCallback(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, []);
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages, sending, scrollToBottom]);
-
   const persistIdentity = (id: number, convId: number | null) => {
     window.localStorage.setItem(STORAGE.customerId, String(id));
     setCustomerId(id);
@@ -421,6 +196,55 @@ export function ChatSession({ onOpenAssessment, onClose }: ChatSessionProps) {
     setCustomerId(null);
     setConversationId(null);
   };
+
+  // 401 re-consent — ONE callback for both chat POSTs (sendMessage and
+  // handleUploadImage in useChatTurns): the handler resolves the reply's
+  // consent (or the cached/fetched fallback), then hands it here. The identity
+  // is kept, consentReentry is set and the gate re-opens.
+  const handleReconsent = (info: ConsentInfo | null) => {
+    if (info) {
+      setConsent(info);
+      setConsentError(null);
+    }
+    setConsentReentry(true);
+    setPhase("gate");
+  };
+
+  // No identity at turn time — the full-gate re-entry both handlers used
+  // inline: consentReentry cleared → gate + consent reload.
+  const handleIdentityMissing = () => {
+    setConsentReentry(false);
+    setPhase("gate");
+    void loadConsent();
+  };
+
+  const {
+    inputValue,
+    setInputValue,
+    sending,
+    uploadingImage,
+    sendMessage,
+    handleSend,
+    handleUploadImage,
+    handleRequestAppointment,
+  } = useChatTurns({
+    customerId,
+    conversationId,
+    consent,
+    persistIdentity,
+    setMessages,
+    fetchConsent,
+    onReconsent: handleReconsent,
+    onIdentityMissing: handleIdentityMissing,
+  });
+
+  const scrollToBottom = useCallback(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, []);
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages, sending, scrollToBottom]);
 
   /**
    * multi-conversation T2 (S1) — open an existing conversation from the
@@ -616,8 +440,6 @@ export function ChatSession({ onOpenAssessment, onClose }: ChatSessionProps) {
     }
   };
 
-  const appendMessage = (msg: ChatMessage) => setMessages((prev) => [...prev, msg]);
-
   /**
    * T3 — persists the completed intake (snake_case wire shape) and only then
    * opens the chat. On failure it resolves `false`: we must NOT enter chat
@@ -669,187 +491,6 @@ export function ChatSession({ onOpenAssessment, onClose }: ChatSessionProps) {
       void sendMessage(note);
     }
     return true;
-  };
-
-  /**
-   * One conversation turn: appends the customer's bubble and runs the
-   * /assistant/ask round-trip with its 401/503/error degradation. Shared by
-   * the input form and the automatic post-intake opener (note hand-off).
-   */
-  const sendMessage = async (text: string) => {
-    if (!text || sending) return;
-
-    if (customerId == null) {
-      setConsentReentry(false);
-      setPhase("gate");
-      void loadConsent();
-      return;
-    }
-
-    appendMessage({ sender: "user", text });
-    setSending(true);
-
-    try {
-      const res = await fetch("/api/assistant/ask", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customer_id: customerId,
-          conversation_id: conversationId ?? undefined,
-          message: text,
-        }),
-      });
-
-      if (res.ok) {
-        const data = (await res.json()) as {
-          conversation_id: number;
-          reply: string;
-        };
-        persistIdentity(customerId, data.conversation_id);
-        appendMessage({ sender: "agent", text: data.reply });
-      } else if (res.status === 401) {
-        let info = consent;
-        try {
-          const data = (await res.json()) as { consent?: ConsentInfo };
-          if (data.consent) info = data.consent;
-        } catch {
-          /* fall back to cached consent */
-        }
-        if (!info) info = await fetchConsent();
-        if (info) {
-          setConsent(info);
-          setConsentError(null);
-        }
-        setConsentReentry(true);
-        setPhase("gate");
-      } else if (res.status === 503) {
-        appendMessage({
-          sender: "agent",
-          text: "El motor de recomendación está temporalmente no disponible. Por favor, inténtalo de nuevo en unos momentos.",
-        });
-      } else {
-        appendMessage({
-          sender: "agent",
-          text: "Algo salió mal al procesar tu mensaje. Por favor, inténtalo de nuevo.",
-        });
-      }
-    } catch {
-      appendMessage({
-        sender: "agent",
-        text: "No pudimos conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.",
-      });
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = inputValue.trim();
-    if (!text || sending) return;
-    setInputValue("");
-    void sendMessage(text);
-  };
-
-  /**
-   * T4 tamizaje — POST /assistant/images. LIFTED to the session (like
-   * sendMessage) because the 401 re-consent plumbing lives here: the reply's
-   * consent (or the fallback fetch) is cached, consentReentry is set and the
-   * gate re-opens — byte-for-byte the /ask 401 pattern. ChatInput owns the
-   * file UX (hidden input, 8 MB client cap, FileReader) and calls this with
-   * the dataURL; resolves true only on success so it clears the input.
-   */
-  const handleUploadImage = async (dataUrl: string): Promise<boolean> => {
-    if (customerId == null) {
-      // Same degraded guard as sendMessage: no identity → full gate.
-      setConsentReentry(false);
-      setPhase("gate");
-      void loadConsent();
-      return false;
-    }
-    setUploadingImage(true);
-    try {
-      const res = await fetch("/api/assistant/images", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customer_id: customerId,
-          data: dataUrl,
-          kind: "tamizaje",
-          taken_at: todayIsoDate(),
-        }),
-      });
-      if (res.ok) {
-        toast.success("Imagen guardada en tu historial");
-        return true;
-      }
-      if (res.status === 401) {
-        // Same re-consent pattern as /ask (see sendMessage): identity kept —
-        // stale consent is not a corrupt identity.
-        let info = consent;
-        try {
-          const data = (await res.json()) as { consent?: ConsentInfo };
-          if (data.consent) info = data.consent;
-        } catch {
-          /* fall back to cached consent */
-        }
-        if (!info) info = await fetchConsent();
-        if (info) {
-          setConsent(info);
-          setConsentError(null);
-        }
-        setConsentReentry(true);
-        setPhase("gate");
-        return false;
-      }
-      toast.error(uploadErrorMessage(await readServerError(res)));
-      return false;
-    } catch {
-      toast.error(CONNECTION_ERROR);
-      return false;
-    } finally {
-      setUploadingImage(false);
-    }
-  };
-
-  /**
-   * T4 tamizaje — POST /assistant/appointments from the `[CITA]` confirm
-   * dialog. NO consent gate on the endpoint (400/404 only, like
-   * /conversations), so no gate plumbing is needed; it still lives here so
-   * every chat POST stays in one place with the shared customerId closure.
-   * Resolves true on 201 — the card flips to its confirmed state.
-   */
-  const handleRequestAppointment = async (reason: string): Promise<boolean> => {
-    if (customerId == null) return false;
-    try {
-      const res = await fetch("/api/assistant/appointments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customer_id: customerId, reason }),
-      });
-      if (res.ok) {
-        toast.success("Solicitud de cita enviada");
-        return true;
-      }
-      if (res.status === 404) {
-        // Unknown customer: identity repair lives elsewhere — just point at a
-        // fresh conversation, never touching the stored keys here.
-        toast.error(
-          "No encontramos tu registro. Inicia una conversación nueva e inténtalo de nuevo.",
-        );
-        return false;
-      }
-      const serverError = await readServerError(res);
-      toast.error(
-        serverError
-          ? `No se pudo enviar la solicitud. (${serverError})`
-          : "No se pudo enviar la solicitud. Inténtalo de nuevo.",
-      );
-      return false;
-    } catch {
-      toast.error(CONNECTION_ERROR);
-      return false;
-    }
   };
 
   return (
