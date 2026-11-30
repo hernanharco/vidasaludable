@@ -18,7 +18,7 @@ y no por conteo de líneas.
 
 - T1 — `backend/src/agent/prompt.ts` (584) — refactor — done (c6d9c970)
 - T2 — `backend/src/services/videoService.ts` (586) — refactor — done (74e25ba7)
-- T3 — `backend/src/tools/parsers.ts` (459) — refactor — pendiente
+- T3 — `backend/src/tools/parsers.ts` (459) — refactor — done (136d5175)
 - T4 — `backend/src/tools/media.ts` (475) — refactor — pendiente
 - T5 — `backend/src/routes/adminAssessment.ts` (413) — refactor — pendiente
 - T6 — `backend/src/routes/assistant.ts` (528) — refactor — pendiente
@@ -41,3 +41,4 @@ y no por conteo de líneas.
 - **L3** — Aclaración de criterio registrada antes de escribir código: 400 líneas es un umbral de carga de revisión, no una métrica de calidad; ver S4.
 - **L4** — T1 cerrado en `c6d9c970`: la sha se registra en un commit de bookkeeping porque escribirla desde el propio commit la dejaría apuntando a un sha que el amend invalida.
 - **L5** — T2 cerrado en `74e25ba7`: se partió por costura de tabla (videos vs segmentos) y se separó el parseo de campos de producto para bajar de 400 sin forzar; lecturas y escrituras de segmentos quedaron juntas porque comparten cuatro helpers.
+- **L6** — T3 cerrado en `136d5175`: archivo sin imports, costuras por dominio de parseo; la superficie de 10 símbolos se conservó por barrel y se verificó con `diff` de declaraciones contra el archivo previo.
