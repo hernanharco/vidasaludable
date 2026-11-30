@@ -28,7 +28,7 @@ y no por conteo de líneas.
 - T10 — `frontend/src/app/admin/DataTable.tsx` (401) — refactor — done (e8cf8d7e)
 - T11 — `frontend/src/app/admin/ReferrersPage.tsx` (497) — refactor — done (dbfd03eb)
 - T12 — `frontend/src/app/components/chat/ChatIntake.tsx` (474) — refactor — done (f8393cc6)
-- T13 — `frontend/src/app/components/assessment/AssessmentWidget.tsx` (563) — refactor — pendiente
+- T13 — `frontend/src/app/components/assessment/AssessmentWidget.tsx` (563) — refactor — done (bb5fc475)
 - T14 — `frontend/src/app/admin/CustomerScreening.tsx` (611) — refactor — pendiente
 - T15 — `frontend/src/app/admin/AssessmentAdminPage.tsx` (828) — refactor — pendiente
 - T16 — `frontend/src/app/components/chat/ChatSession.tsx` (937) — refactor — pendiente
@@ -51,3 +51,4 @@ y no por conteo de líneas.
 - **L8f** — T10 cerrado en `e8cf8d7e`: extracción mínima de lógica pura (401→315). El componente no se partió: toolbar, thead, filas y paginación comparten el mismo estado `sort/page/query` y extraerlos solo repartiría props. `tableLogic.ts` no importa nada y tiene cero referencias a React.
 - **L8g** — T11 cerrado en `dbfd03eb`: 497→336 con hook + formulario + sub-tabla. `columns` (11 props) y las tarjetas móviles (8 props) quedaron en la página por no ser costuras reales. Se detectó y corrigió una regresión de comportamiento (el formulario perdía lo escrito al cancelar y reabrir): ahora queda montado y devuelve `null`, con test que la pina y RED verificado contra la versión rota.
 - **L8h** — T12 cerrado en `f8393cc6`: 474→101 con cuatro capas. El worker detectó una contradicción real en mis instrucciones (el banner de error vive dentro del paso 6, pero yo había pedido a la vez moverlo con el bloque y dejarlo en la pantalla). Resuelto con prop `error` y movimiento verbatim. Mi cifra de 24 tests era errónea: son 22.
+- **L8i** — T13 cerrado en `bb5fc475`: 563→318. El worker detectó que el reset de "Nueva Evaluación" toca NUEVE setters y que dos (`setEmail`, `setEmailSent`) cruzan al footer con el estado de email: un `onReset` del widget los habría omitido, dejando el banner "Reporte enviado" pegado en una segunda evaluación. Resuelto componiendo ambos resets y pineado con test propio (RED verificado).
