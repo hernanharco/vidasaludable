@@ -27,7 +27,7 @@ y no por conteo de líneas.
 - T9 — `frontend/src/app/admin/api.ts` (589) — refactor — done (3f2aab15)
 - T10 — `frontend/src/app/admin/DataTable.tsx` (401) — refactor — done (e8cf8d7e)
 - T11 — `frontend/src/app/admin/ReferrersPage.tsx` (497) — refactor — done (dbfd03eb)
-- T12 — `frontend/src/app/components/chat/ChatIntake.tsx` (474) — refactor — pendiente
+- T12 — `frontend/src/app/components/chat/ChatIntake.tsx` (474) — refactor — done (f8393cc6)
 - T13 — `frontend/src/app/components/assessment/AssessmentWidget.tsx` (563) — refactor — pendiente
 - T14 — `frontend/src/app/admin/CustomerScreening.tsx` (611) — refactor — pendiente
 - T15 — `frontend/src/app/admin/AssessmentAdminPage.tsx` (828) — refactor — pendiente
@@ -50,3 +50,4 @@ y no por conteo de líneas.
 - **L8e** — T9 cerrado en `3f2aab15`: el primer archivo de frontend. Costura por capa tipo/runtime, no por recurso: 324 líneas de tipos contra 219 de endpoints, y ningún subgrupo de endpoints supera 52 líneas. `request` queda única (un solo `fetch(` y un solo `/api/admin`). Superficie 37 = 37 resuelta a través de los re-exports.
 - **L8f** — T10 cerrado en `e8cf8d7e`: extracción mínima de lógica pura (401→315). El componente no se partió: toolbar, thead, filas y paginación comparten el mismo estado `sort/page/query` y extraerlos solo repartiría props. `tableLogic.ts` no importa nada y tiene cero referencias a React.
 - **L8g** — T11 cerrado en `dbfd03eb`: 497→336 con hook + formulario + sub-tabla. `columns` (11 props) y las tarjetas móviles (8 props) quedaron en la página por no ser costuras reales. Se detectó y corrigió una regresión de comportamiento (el formulario perdía lo escrito al cancelar y reabrir): ahora queda montado y devuelve `null`, con test que la pina y RED verificado contra la versión rota.
+- **L8h** — T12 cerrado en `f8393cc6`: 474→101 con cuatro capas. El worker detectó una contradicción real en mis instrucciones (el banner de error vive dentro del paso 6, pero yo había pedido a la vez moverlo con el bloque y dejarlo en la pantalla). Resuelto con prop `error` y movimiento verbatim. Mi cifra de 24 tests era errónea: son 22.
