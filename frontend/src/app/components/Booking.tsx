@@ -116,7 +116,7 @@ export function Booking() {
                 <CalendarIcon className="w-5 h-5 text-landing-accent" />
               </div>
               <div>
-                <h3 className="font-semibold text-lg text-white">Disponibilidad</h3>
+                <h3 className="font-semibold text-lg text-landing-text">Disponibilidad</h3>
                 <p className="text-landing-text-soft text-sm">Martes a Jueves, 9:00 AM - 4:00 PM</p>
               </div>
             </div>
@@ -125,7 +125,7 @@ export function Booking() {
                 <Clock className="w-5 h-5 text-landing-accent" />
               </div>
               <div>
-                <h3 className="font-semibold text-lg text-white">Duración</h3>
+                <h3 className="font-semibold text-lg text-landing-text">Duración</h3>
                 <p className="text-landing-text-soft text-sm">Consultas iniciales de 60 minutos</p>
               </div>
             </div>
