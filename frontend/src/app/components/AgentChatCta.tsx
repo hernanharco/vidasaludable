@@ -1,21 +1,24 @@
 import React from "react";
 import { useNavigate } from "react-router";
 import { Sparkles, ArrowRight } from "lucide-react";
+import { CHAT_PATH } from "./chat/chatDestination";
 
 /**
- * S5/T13 (odd/tasks/landing-pilares.md) — the three-fronts section gets its
- * own entry point to the agent chat. Until now the landing only offered the
- * floating ChatLauncher; this block closes `#pilares` with a real, in-flow CTA.
+ * S5/T13 (odd/tasks/landing-pilares.md) — the landing's in-flow entry point to
+ * the agent chat. It renders as a full-width band that closes the method
+ * section and sits before the services; it has no anchor id of its own, so
+ * nothing links to it by fragment.
  *
- * Navigation follows ChatLauncher.tsx: `useNavigate` + `navigate("/chat")` on
- * a `<button type="button">` — an action, not a document link, so no `<a>`.
+ * Navigation follows ChatLauncher.tsx: `useNavigate` + a router path on a
+ * `<button type="button">` — an action, not a document link, so no `<a>`. The
+ * destination comes from `chatDestination`, so the hero's anchor and this
+ * button cannot drift apart.
  *
- * Visual: only the landing tokens of theme.css — the band sits on
- * `bg-landing-accent-deep` (white reads 5.7:1 on it), divided from the last
- * station by `border-landing-line`, heading in `font-serif`, pill button with
- * `min-h-12 rounded-full`. The paragraph uses plain `text-white` (5.7:1) rather
- * than `text-white/80`, which blends to ~4.3:1 on #9d5227 and would fall under
- * the 4.5:1 floor for body text.
+ * Visual: the band sits on `bg-landing-accent-deep`, which theme.css defines as
+ * #14332c; white on it reads 13.6:1, so the paragraph stays plain `text-white`
+ * rather than an alpha blend that would drop it near the 4.5:1 floor. Heading
+ * in `font-serif`, pill button with `min-h-12 rounded-full`, top rule in
+ * `border-landing-line`.
  */
 export function AgentChatCta() {
   const navigate = useNavigate();
@@ -35,7 +38,7 @@ export function AgentChatCta() {
 
         <button
           type="button"
-          onClick={() => navigate("/chat")}
+          onClick={() => navigate(CHAT_PATH)}
           className="inline-flex items-center justify-center gap-2 min-h-12 px-7 rounded-full bg-white text-landing-accent text-sm font-medium transition-opacity hover:opacity-90 shrink-0"
         >
           <Sparkles className="w-4 h-4" aria-hidden="true" />

@@ -80,8 +80,9 @@ export function Booking() {
 
   return (
     <section id="booking" className="py-16 md:py-20 bg-landing-surface-2 text-landing-text border-t border-landing-line overflow-hidden relative">
-      {/* One soft terra bloom replaces the two emerald blurs: the booking block
-          now belongs to the same dark surface as the rest of the landing. */}
+      {/* One soft accent bloom replaces the two emerald blurs: the booking
+          block now shares the landing's light surface, so the bloom is the
+          accent green at low opacity rather than a dark-theme glow. */}
       <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
         <div className="absolute -top-40 -right-40 w-96 h-96 bg-landing-accent/15 rounded-full blur-3xl" />
       </div>

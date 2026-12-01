@@ -1,6 +1,7 @@
 import React from "react";
 import { motion } from "motion/react";
 import { ArrowRight } from "lucide-react";
+import { CHAT_PUBLIC_URL } from "./chat/chatDestination";
 
 /**
  * S1 (odd/tasks/chat-intake-ux.md) — the primary CTA opens the chat route.
@@ -46,7 +47,7 @@ export function Hero() {
           </p>
 
           <a
-            href="https://vidasaludable.rincom.es/chat"
+            href={CHAT_PUBLIC_URL}
             className="inline-flex items-center justify-center gap-2 min-h-12 px-7 rounded-full bg-landing-accent-deep text-white text-sm font-medium hover:bg-landing-accent transition-colors"
           >
             Empezar la evaluación
