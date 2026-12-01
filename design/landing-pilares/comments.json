@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "comments": [
+    {
+      "id": "4idpfsw3",
+      "file": "01-triptico-editorial.html",
+      "selector": "body > header > div",
+      "excerpt": "Vida Saludable Salud preventiva Cabello Cuidado de la piel Cómo funciona Pedir turno",
+      "comment": "esto lo podemos quitar",
+      "createdAt": "2026-12-01T10:56:18.609Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T10:56:18.618Z",
+      "resolvedAt": "2026-12-01T11:14:47.566Z",
+      "resolution": "Implementado en la landing real: sin navbar, sin indice en el hero y sin seccion de frentes; el metodo ocupa su lugar y el chat del agente queda como banda propia."
+    },
+    {
+      "id": "08ttjf3r",
+      "file": "01-triptico-editorial.html",
+      "selector": "body > main > section:nth-of-type(1) > div > nav > ul > li:nth-of-type(1) > a",
+      "excerpt": "01 Salud preventiva 16 productos",
+      "comment": "quitar",
+      "createdAt": "2026-12-01T10:56:46.707Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T10:56:46.722Z",
+      "resolvedAt": "2026-12-01T12:45:29.113Z",
+      "resolution": "Implementado en la landing real: sin navbar, sin indice en el hero y sin seccion de frentes; el metodo ocupa su lugar y el chat del agente queda como banda propia."
+    },
+    {
+      "id": "ik45wvej",
+      "file": "01-triptico-editorial.html",
+      "selector": "body > main > section:nth-of-type(1) > div > nav > ul > li:nth-of-type(2) > a",
+      "excerpt": "02 Cabello Biotina C Plus",
+      "comment": "quitar",
+      "createdAt": "2026-12-01T10:56:53.913Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T10:56:53.927Z",
+      "resolvedAt": "2026-12-01T12:46:40.862Z",
+      "resolution": "Implementado en la landing real: sin navbar, sin indice en el hero y sin seccion de frentes; el metodo ocupa su lugar y el chat del agente queda como banda propia."
+    },
+    {
+      "id": "zy41ylag",
+      "file": "01-triptico-editorial.html",
+      "selector": "body > main > section:nth-of-type(1) > div > nav > ul > li:nth-of-type(3) > a",
+      "excerpt": "03 Cuidado de la piel Línea Belleza interior",
+      "comment": "quitar",
+      "createdAt": "2026-12-01T10:57:01.324Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T10:57:01.331Z",
+      "resolvedAt": "2026-12-01T12:47:06.311Z",
+      "resolution": "Implementado en la landing real: sin navbar, sin indice en el hero y sin seccion de frentes; el metodo ocupa su lugar y el chat del agente queda como banda propia."
+    },
+    {
+      "id": "ik69lvyb",
+      "file": "01-triptico-editorial.html",
+      "selector": "#pilares",
+      "excerpt": "Los tres frentes, con el mismo peso No hay un servicio principal y dos accesorios. Cada frente tiene su evaluación, sus productos y su seguimiento. 01 — SALUD PREVENTIVA Saber qué te falta antes de que se note Evaluación de 95 síntomas, tamizaje corporal y un plan de suplementación armado sobre lo q",
+      "comment": "quitar",
+      "createdAt": "2026-12-01T10:57:10.636Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T10:57:10.648Z",
+      "resolvedAt": "2026-12-01T12:49:27.692Z",
+      "resolution": "Implementado en la landing real: sin navbar, sin indice en el hero y sin seccion de frentes; el metodo ocupa su lugar y el chat del agente queda como banda propia."
+    }
+  ]
+}

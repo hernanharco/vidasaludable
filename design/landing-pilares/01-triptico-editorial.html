@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vida Saludable — Dirección 01: Tríptico editorial</title>
+<style>
+  /* Dirección 01 — TRÍPTICO EDITORIAL
+     Estrategia: tres columnas iguales y simultáneas. La igualdad de peso es
+     literal: mismo ancho, misma altura, mismo tratamiento tipográfico.
+     El proyecto declara 'Playfair Display' (--font-serif) e 'Inter'
+     (--font-sans) en frontend/src/styles/theme.css; acá se usan pilas del
+     sistema porque el artboard no puede referenciar fuentes externas. */
+  :root {
+    --bone: #f6f3ec;
+    --bone-2: #efeade;
+    --ink: #16150f;
+    --ink-soft: #55524a;
+    --green: #1f4b3f;
+    --green-deep: #14332c;
+    --sand: #e3dccb;
+    --line: #d8d1bf;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-serif: ui-serif, Georgia, "Times New Roman", serif;
+    --radius: 2px;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bone);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+  .wrap { width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 40px; }
+
+  /* ---------- marca ---------- */
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font-family: var(--font-serif); font-size: 21px; letter-spacing: -.01em; }
+  .brand-mark { width: 30px; height: 30px; border: 1px solid var(--green); border-radius: 50%; display: grid; place-items: center; }
+  .brand-mark span { width: 12px; height: 12px; background: var(--green); border-radius: 50%; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    min-height: 46px; padding: 0 24px; border-radius: var(--radius);
+    font-family: var(--font-sans); font-size: 15px; font-weight: 500;
+    text-decoration: none; border: 1px solid transparent; cursor: pointer;
+  }
+  .btn-primary { background: var(--green); color: #fff; }
+  .btn-primary:hover { background: var(--green-deep); }
+  .btn-ghost { border-color: var(--line); color: var(--ink); background: transparent; }
+  .btn-ghost:hover { border-color: var(--ink); }
+  .btn svg { flex: none; }
+
+  /* ---------- hero ---------- */
+  .hero { padding: 84px 0 72px; border-bottom: 1px solid var(--line); }
+  .hero-grid { display: grid; grid-template-columns: 1fr; gap: 72px; align-items: end; }
+  .eyebrow { font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--green); margin: 0 0 22px; }
+  h1 {
+    font-family: var(--font-serif); font-weight: 400;
+    font-size: 62px; line-height: 1.04; letter-spacing: -.02em;
+    margin: 0 0 26px; max-width: 15ch;
+  }
+  .hero p.lead { font-size: 18px; line-height: 1.6; color: var(--ink-soft); max-width: 46ch; margin: 0 0 34px; }
+  .hero-ctas { display: flex; flex-wrap: wrap; gap: 14px; }
+
+
+  /* ---------- pillars ---------- */
+
+  /* ---------- steps ---------- */
+  .steps { background: var(--bone-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 64px 0; }
+  .steps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; }
+  .step .k { font-family: var(--font-serif); font-size: 15px; color: var(--green); margin: 0 0 10px; }
+  .step h3 { font-size: 17px; font-weight: 500; margin: 0 0 8px; }
+  .step p { margin: 0; font-size: 14px; color: var(--ink-soft); }
+
+  /* ---------- services ---------- */
+  .services { padding: 76px 0; }
+  .services h2 { font-family: var(--font-serif); font-weight: 400; font-size: 34px; margin: 0 0 40px; letter-spacing: -.01em; }
+  .svc { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+  .svc > div { background: var(--bone); padding: 30px 28px; }
+  .svc h3 { font-size: 17px; font-weight: 500; margin: 0 0 10px; }
+  .svc p { margin: 0; font-size: 14px; color: var(--ink-soft); }
+
+  /* ---------- booking ---------- */
+  .booking { background: var(--green); color: #fff; padding: 72px 0; }
+  .booking-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 64px; align-items: center; }
+  .booking h2 { font-family: var(--font-serif); font-weight: 400; font-size: 38px; line-height: 1.15; margin: 0 0 18px; letter-spacing: -.01em; }
+  .booking p { margin: 0; color: #d9e3de; max-width: 42ch; font-size: 15px; }
+  .booking .btn-primary { background: #fff; color: var(--green-deep); }
+  .booking .btn-primary:hover { background: var(--sand); }
+  .booking .btn-ghost { border-color: rgba(255,255,255,.4); color: #fff; }
+  .booking .btn-ghost:hover { border-color: #fff; }
+  .booking-ctas { display: flex; flex-wrap: wrap; gap: 14px; }
+
+  /* ---------- footer ---------- */
+  footer { padding: 56px 0 40px; background: var(--bone); }
+  .foot-grid { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 48px; padding-bottom: 36px; border-bottom: 1px solid var(--line); }
+  .foot-grid h3 { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); margin: 0 0 14px; }
+  .foot-grid ul { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  .foot-grid li { padding: 5px 0; color: var(--ink-soft); }
+  .foot-grid a { text-decoration: none; }
+  .foot-grid a:hover { color: var(--ink); text-decoration: underline; }
+  .foot-brand p { font-size: 14px; color: var(--ink-soft); max-width: 34ch; margin: 14px 0 0; }
+  .foot-bottom { display: flex; justify-content: space-between; gap: 24px; padding-top: 24px; font-size: 13px; color: var(--ink-soft); }
+  .foot-bottom a { text-decoration: none; }
+  .foot-bottom a:hover { text-decoration: underline; }
+
+  @media (max-width: 960px) {
+    .wrap { padding: 0 22px; }
+    .hero-grid { grid-template-columns: 1fr; gap: 40px; }
+    h1 { font-size: 40px; max-width: 20ch; }
+    .steps-grid, .svc, .booking-grid, .foot-grid { grid-template-columns: 1fr; }
+    .svc { gap: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<main>
+
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow">Salud preventiva · Cabello · Piel</p>
+        <h1>Tres formas de cuidarte, un mismo lugar.</h1>
+        <p class="lead">Evaluación preventiva, nutrición para el cabello y cuidado de la piel desde adentro. Sin vueltas: te decimos qué te falta, con qué se cubre y cuánto cuesta.</p>
+        <div class="hero-ctas">
+          <a class="btn btn-primary" href="#turno">
+            Empezar la evaluación
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="steps" id="como" aria-labelledby="como-title">
+    <div class="wrap">
+      <h2 id="como-title" style="font-family:var(--font-serif);font-weight:400;font-size:34px;margin:0 0 44px;letter-spacing:-.01em;">Cómo funciona</h2>
+      <div class="steps-grid">
+        <div class="step">
+          <p class="k">Paso 01</p>
+          <h3>Evaluación</h3>
+          <p>95 síntomas, hábitos y composición corporal. Quince minutos, sin laboratorio.</p>
+        </div>
+        <div class="step">
+          <p class="k">Paso 02</p>
+          <h3>Plan</h3>
+          <p>Qué cubrir primero, con qué producto y en qué orden. Sin listas de veinte cosas.</p>
+        </div>
+        <div class="step">
+          <p class="k">Paso 03</p>
+          <h3>Seguimiento</h3>
+          <p>Revisión a las seis semanas para ajustar dosis o cambiar de enfoque.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="services" aria-labelledby="svc-title">
+    <div class="wrap">
+      <h2 id="svc-title">Cómo te acompañamos</h2>
+      <div class="svc">
+        <div>
+          <h3>Asesoría Virtual Personalizada</h3>
+          <p>Videollamada de 40 minutos para revisar tu evaluación y armar el plan.</p>
+        </div>
+        <div>
+          <h3>Planificación con Vitaminas</h3>
+          <p>Qué tomar, cuánto y con qué no mezclarlo. Con la lista de precios abierta.</p>
+        </div>
+        <div>
+          <h3>Coaching de Hábitos</h3>
+          <p>Ocho semanas de seguimiento sobre sueño, comida y movimiento.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="booking" id="turno" aria-labelledby="turno-title">
+    <div class="wrap booking-grid">
+      <div>
+        <h2 id="turno-title">Empezá por el frente que más te preocupa.</h2>
+        <p>Presencial o virtual. En la solicitud elegís el motivo: tamizaje corporal, plan de vitaminas, coaching o evaluación integral.</p>
+      </div>
+      <div class="booking-ctas">
+        <a class="btn btn-primary" href="#">Solicitar turno</a>
+        <a class="btn btn-ghost" href="#">Hablar por el chat</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="#"><span class="brand-mark" aria-hidden="true"><span></span></span>Vida Saludable</a>
+        <p>Salud preventiva, cabello y piel en un mismo lugar. Consultas presenciales y virtuales con cita previa.</p>
+      </div>
+      <div>
+        <h3>Explorar</h3>
+        <ul>
+          <li><a href="#como">Cómo funciona</a></li>
+          <li><a href="#turno">Pedir turno</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Contacto</h3>
+        <ul>
+          <li><a href="#">vidasaludable.rincom.es</a></li>
+          <li>Turnos con cita previa</li>
+          <li><a href="#">Política de privacidad</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© 2026 Vida Saludable</span>
+      <span>Los complementos alimenticios no sustituyen una alimentación equilibrada.</span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "chosen": "01-triptico-editorial.html",
+  "handoffs": {
+    "01-triptico-editorial.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-01T14:06:22.964Z",
+      "startedAt": "2026-12-01T14:21:54.922Z",
+      "implementedAt": "2026-12-01T14:21:54.968Z",
+      "feature": "odd/tasks/landing-pilares.md",
+      "note": "Paleta del artboard aplicada en b375bbc0: fondo crema #f6f3ec, texto #16150f y accent verde #1f4b3f, con tokens renombrados por rol. Estructura sin cambios (Hero, ComoFunciona, AgentChatCta, Services, Booking, Footer; sin navbar ni frentes).",
+      "previewUrl": "http://127.0.0.1:4173/"
+    },
+    "02-ruta-de-cuidado.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-01T11:13:41.843Z",
+      "startedAt": null,
+      "implementedAt": "2026-12-01T11:13:41.872Z",
+      "feature": "odd/tasks/landing-pilares.md",
+      "note": "Direction 02 implemented on feat/landing-pilares (commits 04ee6c93, 71591ab5, f455e8d1). Production copy drops claims the artboard invented: no consultation duration, no review cadence, no clinical outcome, and no Belleza interior products because they are not in the catalog yet."
+    }
+  }
+}
