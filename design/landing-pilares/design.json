@@ -1,0 +1,28 @@
+{
+  "title": "Landing de tres pilares — Vida Saludable",
+  "brief": "Rediseño de la landing pública para dejar de comunicar solo salud y pasar a tres frentes con el mismo peso: salud preventiva, cabello y cuidado de la piel. Contenido tomado del catálogo real del repositorio.",
+  "feature": "odd/tasks/landing-pilares.md",
+  "artboards": [
+    {
+      "file": "01-triptico-editorial.html",
+      "title": "Tríptico editorial",
+      "tradeoff": "Página de método sin listas de producto: los tres frentes se nombran en el hero y el peso se reparte entre cómo funciona, servicios y turno. El costo es que el catálogo desaparece de la home.",
+      "width": 1440,
+      "height": 2120
+    },
+    {
+      "file": "02-ruta-de-cuidado.html",
+      "title": "Ruta de cuidado",
+      "tradeoff": "Narrativa de recorrido con una tabla comparativa que iguala los tres frentes criterio por criterio; el costo es que arriba del pliegue se ve una sola estación a la vez.",
+      "width": 1440,
+      "height": 3260
+    },
+    {
+      "file": "03-tres-escaparates.html",
+      "title": "Tres escaparates",
+      "tradeoff": "Los tres frentes ocupan el primer viewport completo, casi como tres tiendas paralelas, con producto y precio a la vista; el costo es que el relato de marca queda reducido a una línea.",
+      "width": 1440,
+      "height": 2000
+    }
+  ]
+}

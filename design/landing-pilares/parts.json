@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "55a951c26792",
+      "file": "01-triptico-editorial.html",
+      "selector": "#pilares",
+      "excerpt": "Los tres frentes, con el mismo peso No hay un servicio principal y dos accesorios. Cada frente tiene su evaluación, sus productos y su seguimiento. 01 — SALUD PREVENTIVA Saber qué te falta antes de que se note Evaluación de 95 síntomas, tamizaje corporal y un plan de suplementación armado sobre lo q",
+      "instruction": "debemos de colocar el chat con el agente con el bot importantisimo",
+      "status": "implemented",
+      "queued": true,
+      "sentAt": "2026-12-01T11:00:39.368Z",
+      "startedAt": "2026-12-01T13:40:59.637Z",
+      "implementedAt": "2026-12-01T13:41:00.350Z",
+      "note": "Vive en frontend/src/app/components/AgentChatCta.tsx y cierra la sección #pilares en frontend/src/app/components/Pillars.tsx, navegando a /chat como el ChatLauncher."
+    }
+  ]
+}

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vida Saludable — Dirección 03: Tres escaparates</title>
+<style>
+  /* Dirección 03 — TRES ESCAPARATES
+     Estrategia: la home no tiene hero y después secciones; tiene tres
+     escaparates simultáneos a todo el alto del viewport. Los tres frentes se
+     ven al mismo tiempo, con el mismo ancho y la misma estructura interna.
+     La diferencia entre ellos es solo el color de acento y el contenido.
+     Fuentes: pilas del sistema (sin URLs externas). El proyecto declara
+     Playfair Display e Inter en frontend/src/styles/theme.css. */
+  :root {
+    --bg: #fbfaf7;
+    --ink: #1c1a17;
+    --ink-soft: #5f5a52;
+    --line: #e2ddd2;
+    --salud: #1e5f4b;
+    --cabello: #a8622a;
+    --piel: #9e5b6b;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-serif: ui-serif, Georgia, "Times New Roman", serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--font-sans); font-size: 16px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  a { color: inherit; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 0 32px; }
+
+  /* ---------- top bar ---------- */
+  .topbar { border-bottom: 1px solid var(--line); background: var(--bg); }
+  .topbar-inner { height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 500; font-size: 16px; }
+  .brand svg { flex: none; }
+  .top-cta { display: flex; align-items: center; gap: 18px; }
+  .top-cta .phone { font-size: 13px; color: var(--ink-soft); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; padding: 0 20px; border-radius: 6px; font-size: 15px; font-weight: 500; text-decoration: none; border: 1px solid transparent; cursor: pointer; font-family: var(--font-sans); }
+  .btn-dark { background: var(--ink); color: #fff; }
+  .btn-dark:hover { background: #000; }
+  .btn-line { border-color: var(--line); color: var(--ink); background: #fff; }
+  .btn-line:hover { border-color: var(--ink); }
+
+  /* ---------- intro ---------- */
+  .intro { padding: 44px 0 34px; display: flex; align-items: flex-end; justify-content: space-between; gap: 48px; flex-wrap: wrap; }
+  .intro h1 { font-family: var(--font-serif); font-weight: 400; font-size: 46px; line-height: 1.06; letter-spacing: -.02em; margin: 0; max-width: 20ch; }
+  .intro p { margin: 0; max-width: 40ch; font-size: 15px; color: var(--ink-soft); }
+
+  /* ---------- three windows ---------- */
+  .windows { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+  .window { display: flex; flex-direction: column; padding: 30px 28px 32px; border-right: 1px solid var(--line); background: #fff; }
+  .window:last-child { border-right: 0; }
+  .window .rule { height: 3px; width: 46px; background: var(--accent); margin-bottom: 22px; }
+  .window .eyebrow { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); margin: 0 0 12px; font-weight: 500; }
+  .window h2 { font-family: var(--font-serif); font-weight: 400; font-size: 30px; line-height: 1.1; margin: 0 0 12px; letter-spacing: -.01em; }
+  .window .promise { margin: 0 0 26px; font-size: 14px; color: var(--ink-soft); min-height: 66px; }
+
+  .plist { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 10px; }
+  .plist li { border: 1px solid var(--line); border-radius: 6px; padding: 13px 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .plist .pn { font-size: 14px; font-weight: 500; line-height: 1.35; }
+  .plist .pm { display: block; font-size: 12px; color: var(--ink-soft); font-weight: 400; margin-top: 3px; }
+  .plist .pp { font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--accent); font-weight: 500; }
+
+  .window .foot { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+  .window .foot .count { font-size: 12px; color: var(--ink-soft); }
+  .window .foot a.act {
+    display: inline-flex; align-items: center; justify-content: space-between; gap: 10px;
+    min-height: 46px; padding: 0 16px; border-radius: 6px; text-decoration: none;
+    border: 1px solid var(--accent); color: var(--accent); font-size: 14px; font-weight: 500;
+  }
+  .window .foot a.act:hover { background: var(--accent); color: #fff; }
+  .w-salud { --accent: var(--salud); }
+  .w-cabello { --accent: var(--cabello); }
+  .w-piel { --accent: var(--piel); }
+
+  /* ---------- proposition ---------- */
+  .proposition { padding: 60px 0; border-bottom: 1px solid var(--line); }
+  .prop-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 40px; }
+  .prop h3 { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); margin: 0 0 12px; font-weight: 500; }
+  .prop p { margin: 0; font-size: 15px; }
+  .prop p strong { font-weight: 500; }
+
+  /* ---------- booking ---------- */
+  .booking { background: var(--ink); color: #fff; padding: 56px 0; }
+  .booking-grid { display: grid; grid-template-columns: 1.2fr .8fr; gap: 44px; align-items: center; }
+  .booking h2 { font-family: var(--font-serif); font-weight: 400; font-size: 34px; line-height: 1.12; margin: 0 0 12px; letter-spacing: -.01em; }
+  .booking p { margin: 0; color: #b9b3a9; font-size: 15px; max-width: 46ch; }
+  .booking .btn-light { background: #fff; color: var(--ink); }
+  .booking .btn-light:hover { background: #ece7dc; }
+  .booking .btn-outline { border-color: rgba(255,255,255,.4); color: #fff; }
+  .booking .btn-outline:hover { border-color: #fff; }
+  .booking-ctas { display: flex; flex-wrap: wrap; gap: 12px; }
+
+  /* ---------- footer ---------- */
+  footer { padding: 44px 0 36px; }
+  .foot-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 40px; padding-bottom: 28px; border-bottom: 1px solid var(--line); }
+  .foot-grid h3 { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); margin: 0 0 12px; }
+  .foot-grid ul { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  .foot-grid li { padding: 4px 0; color: var(--ink-soft); }
+  .foot-grid a { text-decoration: none; }
+  .foot-grid a:hover { color: var(--ink); text-decoration: underline; }
+  .foot-brand p { font-size: 13px; color: var(--ink-soft); max-width: 34ch; margin: 12px 0 0; }
+  .foot-bottom { display: flex; justify-content: space-between; gap: 24px; padding-top: 20px; font-size: 12px; color: var(--ink-soft); }
+
+  @media (max-width: 1000px) {
+    .wrap { padding: 0 20px; }
+    .windows { grid-template-columns: 1fr; }
+    .window { border-right: 0; border-bottom: 1px solid var(--line); }
+    .window .promise { min-height: 0; }
+    .intro h1 { font-size: 34px; }
+    .prop-grid, .booking-grid, .foot-grid { grid-template-columns: 1fr; gap: 28px; }
+    .top-cta .phone { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" fill="none">
+        <circle cx="13" cy="13" r="12" stroke="#1c1a17" stroke-width="1"/>
+        <path d="M13 6c0 4-3 5-3 8a3 3 0 0 0 6 0c0-3-3-4-3-8Z" fill="#1c1a17"/>
+      </svg>
+      Vida Saludable
+    </a>
+    <div class="top-cta">
+      <span class="phone">Turnos presenciales y virtuales</span>
+      <a class="btn btn-dark" href="#turno">Pedir turno</a>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <div class="wrap intro">
+    <h1>Salud preventiva, cabello y piel. Los tres, desde el primer scroll.</h1>
+    <p>Un mismo método para los tres frentes: evaluación, plan con productos reales y revisión a las seis semanas. Elegí por dónde empezar.</p>
+  </div>
+
+  <section aria-label="Los tres frentes">
+    <div class="wrap">
+      <div class="windows">
+
+        <article class="window w-salud" id="salud">
+          <div class="rule" aria-hidden="true"></div>
+          <p class="eyebrow">01 · Salud preventiva</p>
+          <h2>Saber qué te falta</h2>
+          <p class="promise">Evaluación de 95 síntomas y tamizaje corporal para armar un plan de suplementación sobre lo que realmente necesitás.</p>
+          <ul class="plist">
+            <li><span class="pn">Nutrilite™ Double X™<span class="pm">Multivitamínico · 31 días</span></span><span class="pp">86,87 €</span></li>
+            <li><span class="pn">Omega-3 Triple Strength<span class="pm">Corazón</span></span><span class="pp">27,98 €</span></li>
+            <li><span class="pn">Vitamina D<span class="pm">Huesos</span></span><span class="pp">22,97 €</span></li>
+          </ul>
+          <div class="foot">
+            <span class="count">16 productos en catálogo</span>
+            <a class="act" href="#">Ver el frente completo <span aria-hidden="true">→</span></a>
+          </div>
+        </article>
+
+        <article class="window w-cabello" id="cabello">
+          <div class="rule" aria-hidden="true"></div>
+          <p class="eyebrow">02 · Cabello</p>
+          <h2>Nutrir el folículo</h2>
+          <p class="promise">La caída empieza adentro. Trabajamos sobre biotina, vitamina C y el aporte proteico que sostiene el crecimiento.</p>
+          <ul class="plist">
+            <li><span class="pn">Nutrilite™ Biotina C Plus<span class="pm">90 comprimidos</span></span><span class="pp">24,04 €</span></li>
+            <li><span class="pn">Proteína Vegetal<span class="pm">Aporte de aminoácidos</span></span><span class="pp">45,83 €</span></li>
+            <li><span class="pn">Omega-3 Triple Strength<span class="pm">Grasas esenciales</span></span><span class="pp">27,98 €</span></li>
+          </ul>
+          <div class="foot">
+            <span class="count">Punto de partida: biotina</span>
+            <a class="act" href="#">Ver el plan de cabello <span aria-hidden="true">→</span></a>
+          </div>
+        </article>
+
+        <article class="window w-piel" id="piel">
+          <div class="rule" aria-hidden="true"></div>
+          <p class="eyebrow">03 · Cuidado de la piel</p>
+          <h2>Belleza desde adentro</h2>
+          <p class="promise">La línea Belleza interior trabaja la piel desde la nutrición: hidratación, antioxidantes y protección diaria.</p>
+          <ul class="plist">
+            <li><span class="pn">Conjunto Nutrilite™ Beauty<span class="pm">Belleza interior</span></span><span class="pp">130,06 €</span></li>
+            <li><span class="pn">OxiBeauty™ Supplement<span class="pm">Belleza interior</span></span><span class="pp">86,68 €</span></li>
+            <li><span class="pn">Beauty Powder Drink<span class="pm">Belleza interior</span></span><span class="pp">46,36 €</span></li>
+          </ul>
+          <div class="foot">
+            <span class="count">6 productos en la línea</span>
+            <a class="act" href="#">Ver Belleza interior <span aria-hidden="true">→</span></a>
+          </div>
+        </article>
+
+      </div>
+    </div>
+  </section>
+
+  <section class="proposition" aria-labelledby="prop-t">
+    <div class="wrap">
+      <h2 id="prop-t" style="position:absolute;left:-9999px">Cómo trabajamos</h2>
+      <div class="prop-grid">
+        <div class="prop">
+          <h3>Evaluación</h3>
+          <p><strong>Quince minutos.</strong> 95 síntomas, hábitos y composición corporal. Sin laboratorio y sin adivinar.</p>
+        </div>
+        <div class="prop">
+          <h3>Plan</h3>
+          <p><strong>Qué cubrir primero.</strong> Productos del catálogo con precio a la vista, en el orden en que conviene tomarlos.</p>
+        </div>
+        <div class="prop">
+          <h3>Revisión</h3>
+          <p><strong>A las seis semanas.</strong> Ajustamos dosis o cambiamos de enfoque según cómo respondió cada frente.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="booking" id="turno" aria-labelledby="turno-t">
+    <div class="wrap booking-grid">
+      <div>
+        <h2 id="turno-t">Pedí turno para el frente que te preocupa.</h2>
+        <p>En la solicitud elegís el motivo: tamizaje corporal, plan de vitaminas, coaching de hábitos o evaluación integral.</p>
+      </div>
+      <div class="booking-ctas">
+        <a class="btn btn-light" href="#">Solicitar turno</a>
+        <a class="btn btn-outline" href="#">Hablar por el chat</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="#">
+          <svg width="22" height="22" viewBox="0 0 26 26" aria-hidden="true" fill="none">
+            <circle cx="13" cy="13" r="12" stroke="#1c1a17" stroke-width="1"/>
+            <path d="M13 6c0 4-3 5-3 8a3 3 0 0 0 6 0c0-3-3-4-3-8Z" fill="#1c1a17"/>
+          </svg>
+          Vida Saludable
+        </a>
+        <p>Salud preventiva, cabello y piel. Consultas presenciales y virtuales con cita previa.</p>
+      </div>
+      <div>
+        <h3>Frentes</h3>
+        <ul>
+          <li><a href="#salud">Salud preventiva</a></li>
+          <li><a href="#cabello">Cabello</a></li>
+          <li><a href="#piel">Cuidado de la piel</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Contacto</h3>
+        <ul>
+          <li><a href="#">vidasaludable.rincom.es</a></li>
+          <li>Turnos con cita previa</li>
+          <li><a href="#">Política de privacidad</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© 2026 Vida Saludable</span>
+      <span>Precios de la lista de abril 2026. Los complementos alimenticios no sustituyen una alimentación equilibrada.</span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
