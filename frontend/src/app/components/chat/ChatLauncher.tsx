@@ -2,6 +2,7 @@ import React from "react";
 import { useNavigate } from "react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { Sparkles } from "lucide-react";
+import { CHAT_PATH } from "./chatDestination";
 
 /**
  * T3 chat-ui-redesign — the single floating entry point for the AI.
@@ -32,7 +33,7 @@ export function ChatLauncher() {
       transition={
         prefersReducedMotion ? undefined : { duration: 1.2, repeat: Infinity, ease: "easeInOut" }
       }
-      onClick={() => navigate("/chat")}
+      onClick={() => navigate(CHAT_PATH)}
       aria-label="Haz tu Análisis"
       className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 h-12 w-12 sm:h-14 sm:w-auto sm:px-5 bg-landing-accent-deep text-white rounded-full shadow-lg flex items-center justify-center gap-2 hover:bg-landing-accent transition-colors focus:outline-none focus:ring-4 focus:ring-landing-accent/40"
     >
