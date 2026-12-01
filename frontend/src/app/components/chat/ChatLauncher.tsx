@@ -34,7 +34,7 @@ export function ChatLauncher() {
       }
       onClick={() => navigate("/chat")}
       aria-label="Haz tu Análisis"
-      className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 h-12 w-12 sm:h-14 sm:w-auto sm:px-5 bg-emerald-900 text-white rounded-full shadow-lg flex items-center justify-center gap-2 hover:bg-emerald-800 transition-colors focus:outline-none focus:ring-4 focus:ring-emerald-900/30"
+      className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 h-12 w-12 sm:h-14 sm:w-auto sm:px-5 bg-landing-accent-deep text-white rounded-full shadow-lg flex items-center justify-center gap-2 hover:bg-landing-accent transition-colors focus:outline-none focus:ring-4 focus:ring-landing-accent/40"
     >
       <Sparkles className="w-6 h-6" />
       {/* Label is desktop-only: hidden on small screens to keep the pill compact */}

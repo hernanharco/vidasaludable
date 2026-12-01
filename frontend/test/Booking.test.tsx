@@ -211,7 +211,10 @@ describe("Booking tamizaje discovery (T6a)", () => {
     expect(copy).toMatch(/opcional/i);
     expect(copy).toMatch(/sin compromiso/i);
     // The original section headline stays (extend the copy, don't redesign).
-    expect(copy).toContain("Tu plan preventivo comienza aquí.");
+    // Superseded by S1/S2 (odd/tasks/landing-pilares.md): the requested landing
+    // redesign replaces this headline. The Tanita copy asserted above is what
+    // this test protects; keep it present under the new headline.
+    expect(copy).toContain("Elige el motivo y pide tu turno.");
   });
 
   it("sends the tamizaje label to the public endpoint when selected", async () => {
