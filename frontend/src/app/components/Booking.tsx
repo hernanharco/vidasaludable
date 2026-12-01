@@ -79,11 +79,11 @@ export function Booking() {
   };
 
   return (
-    <section id="booking" className="py-24 bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900 text-stone-50 overflow-hidden relative">
-      {/* Animated background elements */}
-      <div className="absolute inset-0 overflow-hidden">
-        <div className="absolute -top-40 -right-40 w-96 h-96 bg-emerald-400/20 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-teal-400/20 rounded-full blur-3xl" />
+    <section id="booking" className="py-16 md:py-20 bg-landing-surface-2 text-landing-text border-t border-landing-line overflow-hidden relative">
+      {/* One soft terra bloom replaces the two emerald blurs: the booking block
+          now belongs to the same dark surface as the rest of the landing. */}
+      <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
+        <div className="absolute -top-40 -right-40 w-96 h-96 bg-landing-accent/15 rounded-full blur-3xl" />
       </div>
 
       <div className="relative z-10 max-w-7xl mx-auto px-6 md:px-12 grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
@@ -96,36 +96,37 @@ export function Booking() {
           transition={{ duration: 0.8 }}
           className="max-w-xl"
         >
-          <p className="text-emerald-300 font-semibold tracking-widest text-sm uppercase mb-3">
+          <p className="text-landing-accent font-semibold tracking-widest text-sm uppercase mb-3">
             Da el primer paso
           </p>
           <h2 className="text-4xl lg:text-5xl font-bold leading-tight mb-6">
-            Tu plan preventivo comienza aquí.
+            Elige el motivo y pide tu turno.
           </h2>
-          <p className="text-emerald-100/80 mb-10 leading-relaxed text-lg">
-            Solicita una evaluación inicial. Analizaremos tu estilo de vida, hábitos y requerimientos 
-            vitamínicos para crear un plan preventivo a tu medida. También puedes hacerte el
+          <p className="text-landing-text-soft mb-10 leading-relaxed text-lg">
+            Solicita una evaluación inicial. Revisamos tus hábitos, tus requerimientos
+            vitamínicos y en qué frente conviene empezar: salud preventiva, cabello o
+            cuidado de la piel. También puedes hacerte el
             tamizaje de composición corporal presencial con una báscula Tanita —mide peso, grasa
             corporal, masa muscular, agua y más—, opcional y sin compromiso.
           </p>
           
           <div className="space-y-6">
             <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-white/10 backdrop-blur-sm flex items-center justify-center shrink-0">
-                <CalendarIcon className="w-5 h-5 text-emerald-300" />
+              <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center shrink-0">
+                <CalendarIcon className="w-5 h-5 text-landing-accent" />
               </div>
               <div>
                 <h3 className="font-semibold text-lg text-white">Disponibilidad</h3>
-                <p className="text-emerald-200/70 text-sm">Martes a Jueves, 9:00 AM - 4:00 PM</p>
+                <p className="text-landing-text-soft text-sm">Martes a Jueves, 9:00 AM - 4:00 PM</p>
               </div>
             </div>
             <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-white/10 backdrop-blur-sm flex items-center justify-center shrink-0">
-                <Clock className="w-5 h-5 text-emerald-300" />
+              <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center shrink-0">
+                <Clock className="w-5 h-5 text-landing-accent" />
               </div>
               <div>
                 <h3 className="font-semibold text-lg text-white">Duración</h3>
-                <p className="text-emerald-200/70 text-sm">Consultas iniciales de 60 minutos</p>
+                <p className="text-landing-text-soft text-sm">Consultas iniciales de 60 minutos</p>
               </div>
             </div>
           </div>
@@ -141,23 +142,23 @@ export function Booking() {
         >
           {submitted ? (
             <div className="text-center py-16">
-              <div className="w-20 h-20 bg-emerald-100 text-emerald-700 rounded-2xl flex items-center justify-center mx-auto mb-6">
+              <div className="w-20 h-20 bg-landing-surface-2 text-landing-text rounded-2xl flex items-center justify-center mx-auto mb-6">
                 <CalendarIcon className="w-10 h-10" />
               </div>
-              <h3 className="text-3xl font-bold text-emerald-900 mb-4">Solicitud Recibida</h3>
+              <h3 className="text-3xl font-bold text-landing-text mb-4">Solicitud Recibida</h3>
               <p className="text-stone-600 mb-8">
                 Nuestro equipo se pondrá en contacto contigo en las próximas 24 horas para confirmar tu cita.
               </p>
               <button
                 onClick={() => setSubmitted(false)}
-                className="text-emerald-700 underline font-medium hover:text-emerald-900"
+                className="text-landing-accent underline font-medium hover:text-landing-accent"
               >
                 Solicitar otra cita
               </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-6">
-              <h3 className="text-2xl font-bold text-emerald-900 mb-6">Agenda tu Consulta</h3>
+              <h3 className="text-2xl font-bold text-landing-text mb-6">Agenda tu Consulta</h3>
               <div className="space-y-4">
                 <div>
                   <label htmlFor="name" className="block text-sm font-medium text-stone-700 mb-1">
@@ -169,7 +170,7 @@ export function Booking() {
                     required
                     value={formState.name}
                     onChange={(e) => setFormState({ ...formState, name: e.target.value })}
-                    className="w-full px-4 py-3 border border-stone-200 rounded-xl bg-stone-50 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
+                    className="w-full px-4 py-3 border border-stone-200 rounded-xl bg-stone-50 focus:outline-none focus:ring-2 focus:ring-landing-accent focus:border-transparent transition-all"
                     placeholder="Tu nombre completo"
                   />
                 </div>
@@ -184,7 +185,7 @@ export function Booking() {
                     required
                     value={formState.phone}
                     onChange={(e) => setFormState({ ...formState, phone: e.target.value })}
-                    className="w-full px-4 py-3 border border-stone-200 rounded-xl bg-stone-50 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
+                    className="w-full px-4 py-3 border border-stone-200 rounded-xl bg-stone-50 focus:outline-none focus:ring-2 focus:ring-landing-accent focus:border-transparent transition-all"
                     placeholder="+34 600 000 000"
                   />
                 </div>
@@ -199,7 +200,7 @@ export function Booking() {
                     required
                     value={formState.email}
                     onChange={(e) => setFormState({ ...formState, email: e.target.value })}
-                    className="w-full px-4 py-3 border border-stone-200 rounded-xl bg-stone-50 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
+                    className="w-full px-4 py-3 border border-stone-200 rounded-xl bg-stone-50 focus:outline-none focus:ring-2 focus:ring-landing-accent focus:border-transparent transition-all"
                     placeholder="correo@ejemplo.com"
                   />
                 </div>
@@ -215,7 +216,7 @@ export function Booking() {
                       required
                       value={formState.date}
                       onChange={(e) => setFormState({ ...formState, date: e.target.value })}
-                      className="w-full px-4 py-3 border border-stone-200 rounded-xl bg-stone-50 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all appearance-none"
+                      className="w-full px-4 py-3 border border-stone-200 rounded-xl bg-stone-50 focus:outline-none focus:ring-2 focus:ring-landing-accent focus:border-transparent transition-all appearance-none"
                     />
                   </div>
                 </div>
@@ -230,7 +231,7 @@ export function Booking() {
                       required
                       value={formState.reason}
                       onChange={(e) => setFormState({ ...formState, reason: e.target.value })}
-                      className="w-full px-4 py-3 border border-stone-200 rounded-xl bg-stone-50 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all appearance-none"
+                      className="w-full px-4 py-3 border border-stone-200 rounded-xl bg-stone-50 focus:outline-none focus:ring-2 focus:ring-landing-accent focus:border-transparent transition-all appearance-none"
                     >
                       <option value="" disabled>Selecciona una opción...</option>
                       <option value="tamizaje">Tamizaje corporal (Tanita)</option>
@@ -256,7 +257,7 @@ export function Booking() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-4 bg-emerald-900 text-white font-semibold tracking-wide uppercase text-sm hover:bg-emerald-800 transition-colors mt-4 rounded-xl disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full py-4 bg-landing-accent-deep text-white font-semibold tracking-wide uppercase text-sm hover:bg-landing-accent transition-colors mt-4 rounded-xl disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {submitting ? "Enviando…" : "Solicitar Cita"}
               </button>

@@ -39,6 +39,19 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+
+  /* Landing (odd/tasks/landing-pilares.md, artboard 01 "Tríptico editorial").
+     Light editorial surface. The names are role-based on purpose: a token that
+     is called "ink" cannot safely become the page background later. Contrast
+     measured against --landing-surface: text 16.5:1, text-soft 7.0:1, accent
+     8.9:1; white on --landing-accent-deep is 13.6:1. */
+  --landing-surface: #f6f3ec;
+  --landing-surface-2: #efeade;
+  --landing-text: #16150f;
+  --landing-text-soft: #55524a;
+  --landing-line: #d8d1bf;
+  --landing-accent: #1f4b3f;
+  --landing-accent-deep: #14332c;
 }
 
 .dark {
@@ -119,6 +132,13 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-landing-surface: var(--landing-surface);
+  --color-landing-surface-2: var(--landing-surface-2);
+  --color-landing-text: var(--landing-text);
+  --color-landing-text-soft: var(--landing-text-soft);
+  --color-landing-line: var(--landing-line);
+  --color-landing-accent: var(--landing-accent);
+  --color-landing-accent-deep: var(--landing-accent-deep);
 }
 
 @layer base {

@@ -4,20 +4,39 @@ import { render, screen } from "@testing-library/react";
 import { Hero } from "../src/app/components/Hero";
 
 /**
- * S1 (odd/tasks/chat-intake-ux.md) — the hero CTA must open the dedicated
- * chat route instead of the in-page booking anchor.
+ * S1 (odd/tasks/chat-intake-ux.md) — el CTA del hero abre la ruta de chat
+ * dedicada, no el ancla de reserva. Se mantiene aunque el artboard 01 lo
+ * apuntara a #turno: S5 dijo que el chat es el punto de entrada prioritario.
  */
 describe("Hero CTA", () => {
-  it("links 'Comienza tu plan preventivo' to the chat URL", () => {
+  it("links 'Empezar la evaluación' to the chat URL", () => {
     render(<Hero />);
-    const link = screen.getByRole("link", { name: /Comienza tu plan preventivo/ });
+    const link = screen.getByRole("link", { name: /Empezar la evaluación/ });
     expect(link).toHaveAttribute("href", "https://vidasaludable.rincom.es/chat");
   });
 
   it("keeps the CTA label and the arrow affordance", () => {
     render(<Hero />);
-    const link = screen.getByRole("link", { name: /Comienza tu plan preventivo/ });
-    expect(link).toHaveTextContent("Comienza tu plan preventivo");
+    const link = screen.getByRole("link", { name: /Empezar la evaluación/ });
+    expect(link).toHaveTextContent("Empezar la evaluación");
     expect(link.querySelector("svg")).not.toBeNull();
+  });
+});
+
+/**
+ * S6 (odd/tasks/landing-pilares.md) — artboard 01: el hero queda en una sola
+ * columna, sin índice de frentes y sin navegación propia.
+ */
+describe("Hero del artboard 01", () => {
+  it("no renderiza ningún índice ni navegación", () => {
+    render(<Hero />);
+    expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  it("nombra los tres frentes en el kicker, aunque no los liste", () => {
+    render(<Hero />);
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading).toBeInTheDocument();
+    expect(screen.getByText(/Salud preventiva · Cabello · Piel/i)).toBeInTheDocument();
   });
 });

@@ -1,9 +1,9 @@
 import React, { Suspense, lazy } from "react";
 import { Routes, Route } from "react-router";
 import { MotionConfig } from "motion/react";
-import { Navbar } from "./components/Navbar";
 import { Hero } from "./components/Hero";
-import { About } from "./components/About";
+import { ComoFunciona } from "./components/ComoFunciona";
+import { AgentChatCta } from "./components/AgentChatCta";
 import { Services } from "./components/Services";
 import { Booking } from "./components/Booking";
 import { ChatLauncher, ChatPage } from "./components/chat";
@@ -73,11 +73,14 @@ function ChunkFallback() {
 
 function Landing() {
   return (
-    <div className="font-sans text-stone-900 bg-stone-50 min-h-screen selection:bg-emerald-600 selection:text-white scroll-smooth">
-      <Navbar />
+    <div className="font-sans bg-landing-surface text-landing-text min-h-screen selection:bg-landing-accent-deep selection:text-white scroll-smooth">
+      {/* S6 — artboard 01: no navbar and no triptych. The page is hero →
+          method → agent chat → services → booking, with ChatLauncher as the
+          floating entry point. */}
       <main>
         <Hero />
-        <About />
+        <ComoFunciona />
+        <AgentChatCta />
         <Services />
         <Booking />
       </main>
